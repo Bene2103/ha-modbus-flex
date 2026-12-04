@@ -48,7 +48,7 @@ class ModbusFlexSensor(CoordinatorEntity[ModbusFlexCoordinator], SensorEntity):
             identifiers={(DOMAIN, coordinator.entry.entry_id)},
             name=coordinator.entry.title,
             manufacturer="Modbus TCP",
-            model=f"Slave {coordinator.slave_id}",
+            model="Modbus Flex",
         )
 
     @property

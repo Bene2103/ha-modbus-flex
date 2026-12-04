@@ -1,6 +1,7 @@
 """DataUpdateCoordinator and Modbus TCP reader/writer."""
 
 from datetime import timedelta
+from inspect import signature
 import logging
 import struct
 from typing import Any
@@ -17,7 +18,6 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SLAVE_ID,
     DEFAULT_SCAN_INTERVAL,
-    DEFAULT_SLAVE_ID,
     ORDER_BIG,
     ORDER_LITTLE,
     ORDER_LITTLE_WORD_SWAP,
@@ -138,7 +138,6 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.entry = entry
         self.host: str = entry.data[CONF_HOST]
         self.port: int = entry.data[CONF_PORT]
-        self.slave_id: int = entry.data.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)
 
         scan_interval = entry.options.get(
             CONF_SCAN_INTERVAL,
@@ -165,16 +164,14 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not connected:
                 raise UpdateFailed(f"Unable to connect to {self.host}:{self.port}")
 
-    async def _call_modbus(self, method_name: str, **kwargs: Any) -> Any:
+    async def _call_modbus(self, method_name: str, slave_id: int, **kwargs: Any) -> Any:
         """Call pymodbus client method with version-compatible unit/device id kwarg."""
         method = getattr(self.client, method_name)
-        for param_name in ("device_id", "slave", "unit"):
-            try:
-                return await method(**kwargs, **{param_name: self.slave_id})
-            except TypeError as err:
-                if f"unexpected keyword argument '{param_name}'" not in str(err):
-                    raise
-        return await method(**kwargs)
+        # Older pymodbus versions accept extra kwargs and can ignore device_id.
+        id_parameter = (
+            "device_id" if "device_id" in signature(method).parameters else "slave"
+        )
+        return await method(**kwargs, **{id_parameter: slave_id})
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch all configured Modbus registers."""
@@ -188,6 +185,7 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             results: dict[str, Any] = {}
             for dp in datapoints:
                 dp_id: str = dp["id"]
+                slave_id: int = dp[CONF_SLAVE_ID]
                 address: int = int(dp["address"])
                 reg_type: str = dp.get("register_type", REG_HOLDING)
                 data_type: str = dp.get("data_type", TYPE_UINT16)
@@ -198,16 +196,17 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
                 if reg_type == REG_INPUT:
                     response = await self._call_modbus(
-                        "read_input_registers", address=address, count=count
+                        "read_input_registers", slave_id, address=address, count=count
                     )
                 else:
                     response = await self._call_modbus(
-                        "read_holding_registers", address=address, count=count
+                        "read_holding_registers", slave_id, address=address, count=count
                     )
 
                 if response.isError() or not getattr(response, "registers", None):
                     raise UpdateFailed(
-                        f"Modbus read error on {dp['name']} (addr {address}): {response}"
+                        f"Modbus read error on {dp['name']} "
+                        f"(unit {slave_id}, addr {address}): {response}"
                     )
 
                 raw_value = _decode_registers(
@@ -233,6 +232,7 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 f"Datapoint '{datapoint['name']}' is not a holding register and cannot be written."
             )
 
+        slave_id: int = datapoint[CONF_SLAVE_ID]
         address: int = int(datapoint["address"])
         data_type: str = datapoint.get("data_type", TYPE_UINT16)
         byte_order: str = datapoint.get("byte_order", ORDER_BIG)
@@ -252,16 +252,17 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             if len(words) == 1:
                 response = await self._call_modbus(
-                    "write_register", address=address, value=words[0]
+                    "write_register", slave_id, address=address, value=words[0]
                 )
             else:
                 response = await self._call_modbus(
-                    "write_registers", address=address, values=words
+                    "write_registers", slave_id, address=address, values=words
                 )
 
             if response.isError():
                 raise HomeAssistantError(
-                    f"Modbus write error on {datapoint['name']} (addr {address}): {response}"
+                    f"Modbus write error on {datapoint['name']} "
+                    f"(unit {slave_id}, addr {address}): {response}"
                 )
 
             await self.async_request_refresh()
@@ -271,7 +272,7 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception as err:
             self.client.close()
             raise HomeAssistantError(
-                f"Failed writing to {datapoint['name']} (addr {address}): {err}"
+                f"Failed writing to {datapoint['name']} (unit {slave_id}, addr {address}): {err}"
             ) from err
 
     async def async_shutdown(self) -> None:

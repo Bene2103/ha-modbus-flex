@@ -8,8 +8,9 @@ Benutzerdefinierte Home-Assistant-Integration zum Einrichten von Modbus-TCP-Ger�
 
 ## Funktionen
 
-* **Einrichtung über Config Flow:** Host/IP, Port, Slave/Unit-ID sowie Abfrageintervall direkt in Home Assistant konfigurieren.
+* **Einrichtung über Config Flow:** Host/IP, Port und Abfrageintervall direkt in Home Assistant konfigurieren.
 * **Datenpunkte über Options Flow verwalten:** Datenpunkte hinzufügen, bearbeiten, löschen und das Abfrageintervall nachträglich anpassen.
+* **Unit-ID pro Datenpunkt:** Ein Modbus-TCP-Gerät kann über dieselbe Verbindung Register mit unterschiedlichen Unit-IDs lesen und schreiben.
 * **Sensor- und Number-Entitäten:**
   * `sensor` für Holding- und Input-Register (`uint16`, `int16`, `uint32`, `int32`, `float32`).
   * `number` für schreibbare Holding-Register inklusive Grenzwerten (`min_value`, `max_value`) und Schrittweite (`step`).
@@ -19,7 +20,7 @@ Benutzerdefinierte Home-Assistant-Integration zum Einrichten von Modbus-TCP-Ger�
 
 ### Manuell
 
-1. Kopiere den Ordner `custom_components/modbus_flex` in das `custom_components`-Verzeichnis deiner Home-Assistant-Installation (`/config/custom_components/modbus_flex`).
+1. Kopiere den Inhalt von `custom_components/modbus-flex` nach `/config/custom_components/modbus_flex` in deiner Home-Assistant-Installation.
 2. Starte Home Assistant neu.
 3. Gehe zu **Einstellungen → Geräte & Dienste → Integration hinzufügen** und suche nach **Modbus Flex**.
 
@@ -33,10 +34,12 @@ Benutzerdefinierte Home-Assistant-Integration zum Einrichten von Modbus-TCP-Ger�
 
 Öffne nach dem Anlegen des Geräts unter **Einstellungen → Geräte & Dienste → Modbus Flex** den Punkt **Konfigurieren**:
 
-* **Datenpunkt hinzufügen:** Legt einen neuen Datenpunkt mit Adresse, Registertyp (`holding` / `input`), Entitätstyp (`sensor` / `number`), Datentyp, Byte-/Word-Reihenfolge, Skalierung, Offset und Einheit an.
+* **Datenpunkt hinzufügen:** Legt einen neuen Datenpunkt mit Modbus Unit-ID (Standard `1`), Registeradresse, Registertyp (`holding` / `input`), Entitätstyp (`sensor` / `number`), Datentyp, Byte-/Word-Reihenfolge, Skalierung, Offset und Einheit an.
 * **Datenpunkt bearbeiten:** Passt bestehende Parameter an, ohne die interne ID des Datenpunkts zu verändern.
 * **Datenpunkt löschen:** Entfernt einen Datenpunkt aus der Konfiguration.
 * **Intervall anpassen:** Ändert das Polling-Intervall in Sekunden.
+
+Beim Aktualisieren übernehmen vorhandene Datenpunkte automatisch die bisherige Unit-ID ihrer Verbindung. Du kannst sie anschließend einzeln bearbeiten.
 
 ## Lizenz
 

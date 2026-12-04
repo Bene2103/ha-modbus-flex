@@ -7,7 +7,6 @@
           "name": "Gerätename",
           "host": "Host / IP-Adresse",
           "port": "Port",
-          "slave_id": "Slave / Unit ID",
           "scan_interval": "Abfrageintervall (Sekunden)"
         }
       }
@@ -35,6 +34,7 @@
         "title": "Datenpunkt hinzufügen",
         "data": {
           "name": "Name",
+          "slave_id": "Modbus Unit-ID",
           "address": "Register-Adresse",
           "register_type": "Registertyp",
           "entity_type": "Entitätstyp (Sensor / Number)",
@@ -58,6 +58,7 @@
         "title": "Datenpunkt bearbeiten",
         "data": {
           "name": "Name",
+          "slave_id": "Modbus Unit-ID",
           "address": "Register-Adresse",
           "register_type": "Registertyp",
           "entity_type": "Entitätstyp (Sensor / Number)",

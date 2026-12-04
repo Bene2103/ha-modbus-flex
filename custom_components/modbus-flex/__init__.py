@@ -5,10 +5,30 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN, PLATFORMS
+from .const import CONF_DATAPOINTS, CONF_SLAVE_ID, DEFAULT_SLAVE_ID, PLATFORMS
 from .coordinator import ModbusFlexCoordinator
 
 type ModbusFlexConfigEntry = ConfigEntry[ModbusFlexCoordinator]
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ModbusFlexConfigEntry) -> bool:
+    """Move the connection's unit ID into existing datapoints."""
+    if entry.version > 2:
+        return False
+
+    if entry.version == 1:
+        data = dict(entry.data)
+        slave_id = data.pop(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)
+        options = dict(entry.options)
+        options[CONF_DATAPOINTS] = [
+            {CONF_SLAVE_ID: slave_id, **datapoint}
+            for datapoint in options.get(CONF_DATAPOINTS, [])
+        ]
+        hass.config_entries.async_update_entry(
+            entry, data=data, options=options, version=2
+        )
+
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ModbusFlexConfigEntry) -> bool:

@@ -36,6 +36,9 @@ def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schem
     return vol.Schema(
         {
             vol.Required("name", default=d.get("name", "")): str,
+            vol.Required(
+                CONF_SLAVE_ID, default=d.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)
+            ): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
             vol.Required("address", default=d.get("address", 0)): vol.All(
                 vol.Coerce(int), vol.Range(min=0, max=65535)
             ),
@@ -70,6 +73,7 @@ def _extract_datapoint_payload(
     return {
         "id": dp_id,
         "name": user_input["name"].strip(),
+        CONF_SLAVE_ID: int(user_input[CONF_SLAVE_ID]),
         "address": int(user_input["address"]),
         "register_type": user_input["register_type"],
         "entity_type": user_input["entity_type"],
@@ -87,25 +91,29 @@ def _extract_datapoint_payload(
 class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Modbus Flex."""
 
-    VERSION = 1
+    VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle the initial step."""
         if user_input is not None:
-            unique_id = (
-                f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}:{user_input[CONF_SLAVE_ID]}"
-            )
-            await self.async_set_unique_id(unique_id)
+            host = user_input[CONF_HOST]
+            port = user_input[CONF_PORT]
+            await self.async_set_unique_id(f"{host}:{port}")
             self._abort_if_unique_id_configured()
+            # Migrated entries keep their original unique IDs.
+            if any(
+                entry.data.get(CONF_HOST) == host and entry.data.get(CONF_PORT) == port
+                for entry in self._async_current_entries()
+            ):
+                return self.async_abort(reason="already_configured")
 
             return self.async_create_entry(
                 title=user_input[CONF_NAME],
                 data={
-                    CONF_HOST: user_input[CONF_HOST],
-                    CONF_PORT: user_input[CONF_PORT],
-                    CONF_SLAVE_ID: user_input[CONF_SLAVE_ID],
+                    CONF_HOST: host,
+                    CONF_PORT: port,
                     CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
                 },
                 options={
@@ -120,9 +128,6 @@ class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_HOST): str,
                 vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=65535)
-                ),
-                vol.Required(CONF_SLAVE_ID, default=DEFAULT_SLAVE_ID): vol.All(
-                    vol.Coerce(int), vol.Range(min=0, max=247)
                 ),
                 vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=3600)
@@ -208,7 +213,8 @@ class ModbusFlexOptionsFlow(OptionsFlow):
 
         choices = {
             dp["id"]: (
-                f"{dp['name']} (Addr {dp['address']}, {dp.get('entity_type', ENTITY_TYPE_SENSOR)}, "
+                f"{dp['name']} (Unit ID {dp[CONF_SLAVE_ID]}, Addr {dp['address']}, "
+                f"{dp.get('entity_type', ENTITY_TYPE_SENSOR)}, "
                 f"{dp['data_type']})"
             )
             for dp in datapoints
@@ -265,7 +271,10 @@ class ModbusFlexOptionsFlow(OptionsFlow):
             )
 
         choices = {
-            dp["id"]: f"{dp['name']} (Addr {dp['address']}, {dp['register_type']})"
+            dp["id"]: (
+                f"{dp['name']} (Unit ID {dp[CONF_SLAVE_ID]}, "
+                f"Addr {dp['address']}, {dp['register_type']})"
+            )
             for dp in datapoints
         }
         schema = vol.Schema({vol.Required("datapoint_id"): vol.In(choices)})
