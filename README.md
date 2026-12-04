@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="custom_components/modbus_flex/brand/logo.png" alt="Modbus Flex Logo" height="120" />
+  <img src="custom_components/modbus-flex/brand/logo.png" alt="Modbus Flex Logo" height="120" />
 </p>
 
 # Modbus Flex
