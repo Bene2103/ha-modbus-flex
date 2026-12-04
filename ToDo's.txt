@@ -1,0 +1,2 @@
+entity type (energy dashboard)
+select entity for operation state (betriebswahl)
