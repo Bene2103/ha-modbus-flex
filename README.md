@@ -19,7 +19,7 @@ Modbus Flex is a custom Home Assistant integration for connecting Modbus TCP dev
 
 ### Manual installation
 
-1. Copy the contents of `custom_components/modbus-flex` to `/config/custom_components/modbus_flex` in your Home Assistant installation. When updating by copying over an older installation, remove any leftover `translations/de.json` from that folder to use the new English labels.
+1. Copy the contents of `custom_components/modbus-flex` to `/config/custom_components/modbus_flex` in your Home Assistant installation.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration** and search for **Modbus Flex**.
 
@@ -33,6 +33,8 @@ Modbus Flex is a custom Home Assistant integration for connecting Modbus TCP dev
 
 After adding the device, go to **Settings → Devices & services → Modbus Flex** and select **Configure** for the relevant entry.
 
+The configuration dialogs and dashboard card follow your Home Assistant language preference. German and English are available.
+
 - **Add data point** to set the unit ID (default `1`), register address and type, entity type, data type, byte and word order, scale, offset, and unit.
 - **Edit data point** to change its settings while keeping its internal ID.
 - **Delete data point** to remove it from the configuration.
@@ -40,7 +42,7 @@ After adding the device, go to **Settings → Devices & services → Modbus Flex
 
 When upgrading from a version that used one unit ID per connection, existing data points inherit that unit ID. You can then change it for each data point.
 
-Sensors and writable numbers support an optional device class and icon. Sensors can also have a state class. For example, a temperature sensor can use the **Temperature** device class, the unit `°C`, the **Measurement** state class, and the `mdi:thermometer` icon.
+Sensors and writable numbers support an optional device class and icon. Search for an icon in the picker when adding or editing a data point. Sensors can also have a state class. For example, a temperature sensor can use the **Temperature** device class, the unit `°C`, the **Measurement** state class, and the `mdi:thermometer` icon.
 
 ### Manage data points from the dashboard
 

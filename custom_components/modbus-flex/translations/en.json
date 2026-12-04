@@ -46,7 +46,7 @@
           "entity_type": "Entity type (sensor or number)",
           "device_class": "Device class",
           "state_class": "State class (sensors only)",
-          "icon": "Icon (e.g. mdi:thermometer)",
+          "icon": "Icon",
           "data_type": "Data type",
           "byte_order": "Byte and word order",
           "scale": "Scale factor",
@@ -73,7 +73,7 @@
           "entity_type": "Entity type (sensor or number)",
           "device_class": "Device class",
           "state_class": "State class (sensors only)",
-          "icon": "Icon (e.g. mdi:thermometer)",
+          "icon": "Icon",
           "data_type": "Data type",
           "byte_order": "Byte and word order",
           "scale": "Scale factor",
@@ -99,6 +99,100 @@
     },
     "abort": {
       "no_datapoints": "No data points are configured."
+    }
+  },
+  "selector": {
+    "register_type": {
+      "options": {
+        "holding": "Holding register",
+        "input": "Input register"
+      }
+    },
+    "entity_type": {
+      "options": {
+        "sensor": "Sensor",
+        "number": "Number"
+      }
+    },
+    "byte_order": {
+      "options": {
+        "big": "Big-endian",
+        "little": "Little-endian",
+        "word_swap": "Swapped words",
+        "little_word_swap": "Little-endian with swapped words"
+      }
+    },
+    "device_class": {
+      "options": {
+        "none": "None",
+        "absolute_humidity": "Absolute humidity",
+        "apparent_power": "Apparent power",
+        "aqi": "Air quality index",
+        "area": "Area",
+        "atmospheric_pressure": "Atmospheric pressure",
+        "battery": "Battery",
+        "blood_glucose_concentration": "Blood glucose concentration",
+        "carbon_dioxide": "Carbon dioxide",
+        "carbon_monoxide": "Carbon monoxide",
+        "conductivity": "Conductivity",
+        "current": "Current",
+        "data_rate": "Data rate",
+        "data_size": "Data size",
+        "distance": "Distance",
+        "duration": "Duration",
+        "energy": "Energy",
+        "energy_distance": "Energy per distance",
+        "energy_storage": "Stored energy",
+        "frequency": "Frequency",
+        "gas": "Gas",
+        "humidity": "Humidity",
+        "illuminance": "Illuminance",
+        "irradiance": "Irradiance",
+        "moisture": "Moisture",
+        "monetary": "Monetary value",
+        "nitrogen_dioxide": "Nitrogen dioxide",
+        "nitrogen_monoxide": "Nitrogen monoxide",
+        "nitrous_oxide": "Nitrous oxide",
+        "ozone": "Ozone",
+        "ph": "pH",
+        "pm1": "Particulate matter PM1",
+        "pm10": "Particulate matter PM10",
+        "pm25": "Particulate matter PM2.5",
+        "pm4": "Particulate matter PM4",
+        "power": "Power",
+        "power_factor": "Power factor",
+        "precipitation": "Precipitation",
+        "precipitation_intensity": "Precipitation intensity",
+        "pressure": "Pressure",
+        "radon": "Radon",
+        "reactive_energy": "Reactive energy",
+        "reactive_power": "Reactive power",
+        "signal_strength": "Signal strength",
+        "sound_pressure": "Sound pressure",
+        "speed": "Speed",
+        "sulphur_dioxide": "Sulphur dioxide",
+        "temperature": "Temperature",
+        "temperature_delta": "Temperature difference",
+        "volatile_organic_compounds": "Volatile organic compounds",
+        "volatile_organic_compounds_parts": "Volatile organic compounds (ratio)",
+        "voltage": "Voltage",
+        "volume": "Volume",
+        "volume_flow_rate": "Volume flow rate",
+        "volume_storage": "Stored volume",
+        "water": "Water",
+        "weight": "Weight",
+        "wind_direction": "Wind direction",
+        "wind_speed": "Wind speed"
+      }
+    },
+    "state_class": {
+      "options": {
+        "none": "None",
+        "measurement": "Measurement",
+        "measurement_angle": "Angle measurement",
+        "total": "Total",
+        "total_increasing": "Increasing total"
+      }
     }
   }
 }

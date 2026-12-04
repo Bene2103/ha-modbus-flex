@@ -1,0 +1,198 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Modbus-TCP-Gerät einrichten",
+        "data": {
+          "name": "Gerätename",
+          "host": "Host oder IP-Adresse",
+          "port": "Port",
+          "scan_interval": "Abfrageintervall (Sekunden)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Dieses Gerät ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "error": {
+      "number_requires_holding": "Schreibbare Zahlen benötigen Holding-Register.",
+      "max_must_exceed_min": "Der Maximalwert muss größer sein als der Minimalwert.",
+      "device_class_entity_mismatch": "Diese Geräteklasse ist für den ausgewählten Entitätstyp nicht verfügbar.",
+      "unit_device_class_mismatch": "Gib eine Einheit ein, die zur Geräteklasse passt, etwa °C für Temperatur oder kWh für Energie.",
+      "state_class_sensor_only": "Zustandsklassen sind nur für Sensoren verfügbar.",
+      "state_class_device_class_mismatch": "Diese Zustandsklasse passt nicht zur Geräteklasse.",
+      "angle_requires_degrees": "Winkelmesswerte benötigen die Einheit °.",
+      "invalid_icon": "Gib ein Icon im Format Präfix:Name ein, zum Beispiel mdi:thermometer."
+    },
+    "step": {
+      "init": {
+        "title": "Modbus Flex verwalten",
+        "menu_options": {
+          "add_datapoint": "Datenpunkt hinzufügen",
+          "edit_datapoint": "Datenpunkt bearbeiten",
+          "remove_datapoint": "Datenpunkt löschen",
+          "settings": "Abfrageintervall ändern"
+        }
+      },
+      "add_datapoint": {
+        "title": "Datenpunkt hinzufügen",
+        "data": {
+          "name": "Name",
+          "slave_id": "Modbus Unit-ID",
+          "address": "Registeradresse",
+          "register_type": "Registertyp",
+          "entity_type": "Entitätstyp (Sensor oder Zahl)",
+          "device_class": "Geräteklasse",
+          "state_class": "Zustandsklasse (nur Sensoren)",
+          "icon": "Icon",
+          "data_type": "Datentyp",
+          "byte_order": "Byte- und Wortreihenfolge",
+          "scale": "Skalierungsfaktor",
+          "offset": "Offset",
+          "unit": "Einheit",
+          "min_value": "Minimalwert",
+          "max_value": "Maximalwert",
+          "step": "Schrittweite"
+        }
+      },
+      "edit_datapoint": {
+        "title": "Datenpunkt zum Bearbeiten auswählen",
+        "data": {
+          "datapoint_id": "Datenpunkt"
+        }
+      },
+      "edit_datapoint_form": {
+        "title": "Datenpunkt bearbeiten",
+        "data": {
+          "name": "Name",
+          "slave_id": "Modbus Unit-ID",
+          "address": "Registeradresse",
+          "register_type": "Registertyp",
+          "entity_type": "Entitätstyp (Sensor oder Zahl)",
+          "device_class": "Geräteklasse",
+          "state_class": "Zustandsklasse (nur Sensoren)",
+          "icon": "Icon",
+          "data_type": "Datentyp",
+          "byte_order": "Byte- und Wortreihenfolge",
+          "scale": "Skalierungsfaktor",
+          "offset": "Offset",
+          "unit": "Einheit",
+          "min_value": "Minimalwert",
+          "max_value": "Maximalwert",
+          "step": "Schrittweite"
+        }
+      },
+      "remove_datapoint": {
+        "title": "Datenpunkt löschen",
+        "data": {
+          "datapoint_id": "Datenpunkt auswählen"
+        }
+      },
+      "settings": {
+        "title": "Abfrageintervall ändern",
+        "data": {
+          "scan_interval": "Abfrageintervall (Sekunden)"
+        }
+      }
+    },
+    "abort": {
+      "no_datapoints": "Es sind keine Datenpunkte konfiguriert."
+    }
+  },
+  "selector": {
+    "register_type": {
+      "options": {
+        "holding": "Holding-Register",
+        "input": "Input-Register"
+      }
+    },
+    "entity_type": {
+      "options": {
+        "sensor": "Sensor",
+        "number": "Zahl"
+      }
+    },
+    "byte_order": {
+      "options": {
+        "big": "Big-Endian",
+        "little": "Little-Endian",
+        "word_swap": "Vertauschte Wörter",
+        "little_word_swap": "Little-Endian mit vertauschten Wörtern"
+      }
+    },
+    "device_class": {
+      "options": {
+        "none": "Keine",
+        "absolute_humidity": "Absolute Luftfeuchtigkeit",
+        "apparent_power": "Scheinleistung",
+        "aqi": "Luftqualitätsindex",
+        "area": "Fläche",
+        "atmospheric_pressure": "Luftdruck",
+        "battery": "Batterie",
+        "blood_glucose_concentration": "Blutzuckerkonzentration",
+        "carbon_dioxide": "Kohlendioxid",
+        "carbon_monoxide": "Kohlenmonoxid",
+        "conductivity": "Leitfähigkeit",
+        "current": "Stromstärke",
+        "data_rate": "Datenrate",
+        "data_size": "Datenmenge",
+        "distance": "Entfernung",
+        "duration": "Dauer",
+        "energy": "Energie",
+        "energy_distance": "Energie pro Strecke",
+        "energy_storage": "Gespeicherte Energie",
+        "frequency": "Frequenz",
+        "gas": "Gas",
+        "humidity": "Luftfeuchtigkeit",
+        "illuminance": "Beleuchtungsstärke",
+        "irradiance": "Bestrahlungsstärke",
+        "moisture": "Feuchtigkeit",
+        "monetary": "Geldwert",
+        "nitrogen_dioxide": "Stickstoffdioxid",
+        "nitrogen_monoxide": "Stickstoffmonoxid",
+        "nitrous_oxide": "Distickstoffmonoxid",
+        "ozone": "Ozon",
+        "ph": "pH-Wert",
+        "pm1": "Feinstaub PM1",
+        "pm10": "Feinstaub PM10",
+        "pm25": "Feinstaub PM2,5",
+        "pm4": "Feinstaub PM4",
+        "power": "Leistung",
+        "power_factor": "Leistungsfaktor",
+        "precipitation": "Niederschlag",
+        "precipitation_intensity": "Niederschlagsintensität",
+        "pressure": "Druck",
+        "radon": "Radon",
+        "reactive_energy": "Blindenergie",
+        "reactive_power": "Blindleistung",
+        "signal_strength": "Signalstärke",
+        "sound_pressure": "Schalldruck",
+        "speed": "Geschwindigkeit",
+        "sulphur_dioxide": "Schwefeldioxid",
+        "temperature": "Temperatur",
+        "temperature_delta": "Temperaturdifferenz",
+        "volatile_organic_compounds": "Flüchtige organische Verbindungen",
+        "volatile_organic_compounds_parts": "Flüchtige organische Verbindungen (Anteil)",
+        "voltage": "Spannung",
+        "volume": "Volumen",
+        "volume_flow_rate": "Volumenstrom",
+        "volume_storage": "Gespeichertes Volumen",
+        "water": "Wasser",
+        "weight": "Gewicht",
+        "wind_direction": "Windrichtung",
+        "wind_speed": "Windgeschwindigkeit"
+      }
+    },
+    "state_class": {
+      "options": {
+        "none": "Keine",
+        "measurement": "Messwert",
+        "measurement_angle": "Winkelmesswert",
+        "total": "Gesamtwert",
+        "total_increasing": "Fortlaufender Zähler"
+      }
+    }
+  }
+}

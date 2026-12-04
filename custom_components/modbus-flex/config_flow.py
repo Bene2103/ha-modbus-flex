@@ -17,6 +17,7 @@ from homeassistant.components.sensor.const import (
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
+from homeassistant.helpers.selector import IconSelector, SelectSelector
 import voluptuous as vol
 
 from .const import (
@@ -43,37 +44,26 @@ _SENSOR_CLASSES = {device_class.value for device_class in SensorDeviceClass} - {
     "date", "enum", "timestamp", "uptime"
 }
 _NUMBER_CLASSES = {device_class.value for device_class in NumberDeviceClass}
-_DEVICE_CLASS_LABELS = {
-    "current": "Current",
-    "energy": "Energy",
-    "frequency": "Frequency",
-    "humidity": "Humidity",
-    "power": "Power",
-    "pressure": "Pressure",
-    "temperature": "Temperature",
-    "voltage": "Voltage",
-    "volume_flow_rate": "Volume flow rate",
-}
-_DEVICE_CLASS_OPTIONS = {
-    "": "None",
-    **{
-        value: _DEVICE_CLASS_LABELS.get(value, value.replace("_", " ").capitalize())
-        for value in sorted(_SENSOR_CLASSES | _NUMBER_CLASSES)
-    },
-}
-_STATE_CLASS_LABELS = {
-    "measurement": "Measurement",
-    "measurement_angle": "Angle measurement",
-    "total": "Total",
-    "total_increasing": "Increasing total",
-}
-_STATE_CLASS_OPTIONS = {
-    "": "None",
-    **{
-        state_class.value: _STATE_CLASS_LABELS.get(state_class.value, state_class.value)
-        for state_class in SensorStateClass
-    },
-}
+_NO_CLASS = "none"
+
+
+def _translated_select(key: str, values: list[str]) -> SelectSelector:
+    """Build a select whose option labels follow the user's language."""
+    return SelectSelector(
+        {
+            "translation_key": key,
+            "options": [
+                {"value": value, "label": value.replace("_", " ").capitalize()}
+                for value in values
+            ],
+            "mode": "dropdown",
+        }
+    )
+
+
+def _optional_class(value: str | None) -> str | None:
+    """Normalize an unset class from current or previously stored values."""
+    return value if value and value != _NO_CLASS else None
 
 
 def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
@@ -90,23 +80,27 @@ def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schem
             ),
             vol.Required(
                 "register_type", default=d.get("register_type", REG_HOLDING)
-            ): vol.In([REG_HOLDING, REG_INPUT]),
+            ): _translated_select("register_type", [REG_HOLDING, REG_INPUT]),
             vol.Required(
                 "entity_type", default=d.get("entity_type", ENTITY_TYPE_SENSOR)
-            ): vol.In(SUPPORTED_ENTITY_TYPES),
-            vol.Optional("device_class", default=d.get("device_class") or ""): vol.In(
-                _DEVICE_CLASS_OPTIONS
+            ): _translated_select("entity_type", SUPPORTED_ENTITY_TYPES),
+            vol.Optional(
+                "device_class", default=_optional_class(d.get("device_class")) or _NO_CLASS
+            ): _translated_select(
+                "device_class", [_NO_CLASS, *sorted(_SENSOR_CLASSES | _NUMBER_CLASSES)]
             ),
-            vol.Optional("state_class", default=d.get("state_class") or ""): vol.In(
-                _STATE_CLASS_OPTIONS
+            vol.Optional(
+                "state_class", default=_optional_class(d.get("state_class")) or _NO_CLASS
+            ): _translated_select(
+                "state_class", [_NO_CLASS, *(value.value for value in SensorStateClass)]
             ),
-            vol.Optional("icon", default=d.get("icon") or ""): str,
+            vol.Optional("icon", default=d.get("icon") or ""): IconSelector(),
             vol.Required(
                 "data_type", default=d.get("data_type", TYPE_UINT16)
             ): vol.In(SUPPORTED_DATA_TYPES),
             vol.Required(
                 "byte_order", default=d.get("byte_order", ORDER_BIG)
-            ): vol.In(SUPPORTED_BYTE_ORDERS),
+            ): _translated_select("byte_order", SUPPORTED_BYTE_ORDERS),
             vol.Required("scale", default=d.get("scale", 1.0)): vol.Coerce(float),
             vol.Required("offset", default=d.get("offset", 0.0)): vol.Coerce(float),
             vol.Optional("unit", default=d.get("unit") or ""): str,
@@ -130,8 +124,8 @@ def _extract_datapoint_payload(
         "address": int(user_input["address"]),
         "register_type": user_input["register_type"],
         "entity_type": user_input["entity_type"],
-        "device_class": user_input.get("device_class") or None,
-        "state_class": user_input.get("state_class") or None,
+        "device_class": _optional_class(user_input.get("device_class")),
+        "state_class": _optional_class(user_input.get("state_class")),
         "icon": user_input.get("icon", "").strip() or None,
         "data_type": user_input["data_type"],
         "byte_order": user_input["byte_order"],
@@ -180,7 +174,7 @@ class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_NAME, default="Modbus device"): str,
+                vol.Required(CONF_NAME, default="Modbus TCP"): str,
                 vol.Required(CONF_HOST): str,
                 vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=65535)
@@ -229,8 +223,8 @@ class ModbusFlexOptionsFlow(OptionsFlow):
         if user_input["min_value"] >= user_input["max_value"]:
             errors["max_value"] = "max_must_exceed_min"
 
-        device_class = user_input.get("device_class")
-        state_class = user_input.get("state_class")
+        device_class = _optional_class(user_input.get("device_class"))
+        state_class = _optional_class(user_input.get("state_class"))
         unit = user_input.get("unit", "").strip() or None
         if state_class and is_number:
             errors["state_class"] = "state_class_sensor_only"
@@ -295,7 +289,7 @@ class ModbusFlexOptionsFlow(OptionsFlow):
 
         choices = {
             dp["id"]: (
-                f"{dp['name']} (Unit ID {dp[CONF_SLAVE_ID]}, Addr {dp['address']}, "
+                f"{dp['name']} ({dp[CONF_SLAVE_ID]}:{dp['address']}, "
                 f"{dp.get('entity_type', ENTITY_TYPE_SENSOR)}, "
                 f"{dp['data_type']})"
             )
@@ -354,8 +348,8 @@ class ModbusFlexOptionsFlow(OptionsFlow):
 
         choices = {
             dp["id"]: (
-                f"{dp['name']} (Unit ID {dp[CONF_SLAVE_ID]}, "
-                f"Addr {dp['address']}, {dp['register_type']})"
+                f"{dp['name']} ({dp[CONF_SLAVE_ID]}:{dp['address']}, "
+                f"{dp['register_type']})"
             )
             for dp in datapoints
         }
