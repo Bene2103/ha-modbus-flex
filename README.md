@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="custom_components/modbus_flex/brand/logo.png" alt="Modbus Flex Logo" height="120" />
+</p>
+
 # Modbus Flex
 
 Benutzerdefinierte Home-Assistant-Integration zum Einrichten von Modbus-TCP-Geräten und dynamischen Verwalten von Datenpunkten über die Weboberfläche. Diese Integration wurde mit Hilfe von KI erstellt.
