@@ -1,0 +1,11 @@
+{
+  "domain": "modbus_flex",
+  "name": "Modbus Flex",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/example/modbus_flex",
+  "iot_class": "local_polling",
+  "requirements": ["pymodbus>=3.6.0"],
+  "version": "0.1.0"
+}

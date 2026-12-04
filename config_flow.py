@@ -1,0 +1,298 @@
+"""Config flow and options flow for Modbus Flex."""
+
+from __future__ import annotations
+
+from typing import Any
+import uuid
+
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.core import callback
+import voluptuous as vol
+
+from .const import (
+    CONF_DATAPOINTS,
+    CONF_SCAN_INTERVAL,
+    CONF_SLAVE_ID,
+    DEFAULT_PORT,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SLAVE_ID,
+    DOMAIN,
+    ENTITY_TYPE_NUMBER,
+    ENTITY_TYPE_SENSOR,
+    ORDER_BIG,
+    REG_HOLDING,
+    REG_INPUT,
+    SUPPORTED_BYTE_ORDERS,
+    SUPPORTED_DATA_TYPES,
+    SUPPORTED_ENTITY_TYPES,
+    TYPE_UINT16,
+)
+
+
+def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
+    """Build schema for adding or editing a Modbus datapoint."""
+    d = defaults or {}
+    return vol.Schema(
+        {
+            vol.Required("name", default=d.get("name", "")): str,
+            vol.Required("address", default=d.get("address", 0)): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=65535)
+            ),
+            vol.Required(
+                "register_type", default=d.get("register_type", REG_HOLDING)
+            ): vol.In([REG_HOLDING, REG_INPUT]),
+            vol.Required(
+                "entity_type", default=d.get("entity_type", ENTITY_TYPE_SENSOR)
+            ): vol.In(SUPPORTED_ENTITY_TYPES),
+            vol.Required(
+                "data_type", default=d.get("data_type", TYPE_UINT16)
+            ): vol.In(SUPPORTED_DATA_TYPES),
+            vol.Required(
+                "byte_order", default=d.get("byte_order", ORDER_BIG)
+            ): vol.In(SUPPORTED_BYTE_ORDERS),
+            vol.Required("scale", default=d.get("scale", 1.0)): vol.Coerce(float),
+            vol.Required("offset", default=d.get("offset", 0.0)): vol.Coerce(float),
+            vol.Optional("unit", default=d.get("unit") or ""): str,
+            vol.Required("min_value", default=d.get("min_value", 0.0)): vol.Coerce(float),
+            vol.Required("max_value", default=d.get("max_value", 100.0)): vol.Coerce(float),
+            vol.Required("step", default=d.get("step", 1.0)): vol.All(
+                vol.Coerce(float), vol.Range(min=0.0001)
+            ),
+        }
+    )
+
+
+def _extract_datapoint_payload(
+    dp_id: str, user_input: dict[str, Any]
+) -> dict[str, Any]:
+    """Normalize validated datapoint form input."""
+    return {
+        "id": dp_id,
+        "name": user_input["name"].strip(),
+        "address": int(user_input["address"]),
+        "register_type": user_input["register_type"],
+        "entity_type": user_input["entity_type"],
+        "data_type": user_input["data_type"],
+        "byte_order": user_input["byte_order"],
+        "scale": float(user_input["scale"]),
+        "offset": float(user_input["offset"]),
+        "unit": user_input.get("unit", "").strip() or None,
+        "min_value": float(user_input["min_value"]),
+        "max_value": float(user_input["max_value"]),
+        "step": float(user_input["step"]),
+    }
+
+
+class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle a config flow for Modbus Flex."""
+
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle the initial step."""
+        if user_input is not None:
+            unique_id = (
+                f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}:{user_input[CONF_SLAVE_ID]}"
+            )
+            await self.async_set_unique_id(unique_id)
+            self._abort_if_unique_id_configured()
+
+            return self.async_create_entry(
+                title=user_input[CONF_NAME],
+                data={
+                    CONF_HOST: user_input[CONF_HOST],
+                    CONF_PORT: user_input[CONF_PORT],
+                    CONF_SLAVE_ID: user_input[CONF_SLAVE_ID],
+                    CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                },
+                options={
+                    CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                    CONF_DATAPOINTS: [],
+                },
+            )
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default="Modbus Gerät"): str,
+                vol.Required(CONF_HOST): str,
+                vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=65535)
+                ),
+                vol.Required(CONF_SLAVE_ID, default=DEFAULT_SLAVE_ID): vol.All(
+                    vol.Coerce(int), vol.Range(min=0, max=247)
+                ),
+                vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=3600)
+                ),
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Create the options flow."""
+        return ModbusFlexOptionsFlow()
+
+
+class ModbusFlexOptionsFlow(OptionsFlow):
+    """Manage Modbus datapoints via UI options."""
+
+    _editing_id: str | None = None
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show menu for managing datapoints."""
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=[
+                "add_datapoint",
+                "edit_datapoint",
+                "remove_datapoint",
+                "settings",
+            ],
+        )
+
+    def _validate_datapoint_input(
+        self, user_input: dict[str, Any]
+    ) -> dict[str, str]:
+        """Validate logical constraints of a datapoint."""
+        errors: dict[str, str] = {}
+        if (
+            user_input["entity_type"] == ENTITY_TYPE_NUMBER
+            and user_input["register_type"] != REG_HOLDING
+        ):
+            errors["register_type"] = "number_requires_holding"
+        if user_input["min_value"] >= user_input["max_value"]:
+            errors["max_value"] = "max_must_exceed_min"
+        return errors
+
+    async def async_step_add_datapoint(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a new Modbus datapoint."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = self._validate_datapoint_input(user_input)
+            if not errors:
+                datapoints = list(self.config_entry.options.get(CONF_DATAPOINTS, []))
+                datapoints.append(
+                    _extract_datapoint_payload(uuid.uuid4().hex[:8], user_input)
+                )
+                return self.async_create_entry(
+                    title="",
+                    data={**self.config_entry.options, CONF_DATAPOINTS: datapoints},
+                )
+
+        return self.async_show_form(
+            step_id="add_datapoint",
+            data_schema=_build_datapoint_schema(user_input),
+            errors=errors,
+        )
+
+    async def async_step_edit_datapoint(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Select an existing datapoint to edit."""
+        datapoints = list(self.config_entry.options.get(CONF_DATAPOINTS, []))
+        if not datapoints:
+            return self.async_abort(reason="no_datapoints")
+
+        if user_input is not None:
+            self._editing_id = user_input["datapoint_id"]
+            return await self.async_step_edit_datapoint_form()
+
+        choices = {
+            dp["id"]: (
+                f"{dp['name']} (Addr {dp['address']}, {dp.get('entity_type', ENTITY_TYPE_SENSOR)}, "
+                f"{dp['data_type']})"
+            )
+            for dp in datapoints
+        }
+        schema = vol.Schema({vol.Required("datapoint_id"): vol.In(choices)})
+        return self.async_show_form(step_id="edit_datapoint", data_schema=schema)
+
+    async def async_step_edit_datapoint_form(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Edit fields of the selected datapoint."""
+        datapoints = list(self.config_entry.options.get(CONF_DATAPOINTS, []))
+        existing = next(
+            (dp for dp in datapoints if dp["id"] == self._editing_id), None
+        )
+        if existing is None:
+            return self.async_abort(reason="no_datapoints")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = self._validate_datapoint_input(user_input)
+            if not errors:
+                updated_dp = _extract_datapoint_payload(existing["id"], user_input)
+                updated_list = [
+                    updated_dp if dp["id"] == existing["id"] else dp
+                    for dp in datapoints
+                ]
+                return self.async_create_entry(
+                    title="",
+                    data={**self.config_entry.options, CONF_DATAPOINTS: updated_list},
+                )
+
+        form_defaults = user_input if user_input is not None else existing
+        return self.async_show_form(
+            step_id="edit_datapoint_form",
+            data_schema=_build_datapoint_schema(form_defaults),
+            errors=errors,
+        )
+
+    async def async_step_remove_datapoint(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove an existing Modbus datapoint."""
+        datapoints = list(self.config_entry.options.get(CONF_DATAPOINTS, []))
+        if not datapoints:
+            return self.async_abort(reason="no_datapoints")
+
+        if user_input is not None:
+            remove_id = user_input["datapoint_id"]
+            updated = [dp for dp in datapoints if dp["id"] != remove_id]
+            return self.async_create_entry(
+                title="",
+                data={**self.config_entry.options, CONF_DATAPOINTS: updated},
+            )
+
+        choices = {
+            dp["id"]: f"{dp['name']} (Addr {dp['address']}, {dp['register_type']})"
+            for dp in datapoints
+        }
+        schema = vol.Schema({vol.Required("datapoint_id"): vol.In(choices)})
+        return self.async_show_form(step_id="remove_datapoint", data_schema=schema)
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Update polling interval."""
+        current_interval = self.config_entry.options.get(
+            CONF_SCAN_INTERVAL,
+            self.config_entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        )
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    **self.config_entry.options,
+                    CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                },
+            )
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_SCAN_INTERVAL, default=current_interval): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=3600)
+                )
+            }
+        )
+        return self.async_show_form(step_id="settings", data_schema=schema)
