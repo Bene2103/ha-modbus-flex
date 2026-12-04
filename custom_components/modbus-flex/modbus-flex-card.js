@@ -1,14 +1,22 @@
 const optionsPath = "config/config_entries/options/flow";
 const fieldLabels = {
-  name: "Name", slave_id: "Modbus Unit-ID", address: "Registeradresse",
-  register_type: "Registertyp", entity_type: "Entitätstyp", data_type: "Datentyp",
-  byte_order: "Byte-/Word-Reihenfolge", scale: "Skalierungsfaktor", offset: "Offset",
-  unit: "Einheit", min_value: "Minimalwert", max_value: "Maximalwert", step: "Schrittweite",
+  name: "Name", slave_id: "Modbus unit ID", address: "Register address",
+  register_type: "Register type", entity_type: "Entity type", data_type: "Data type",
+  device_class: "Device class", state_class: "State class (sensors only)",
+  icon: "Icon (e.g. mdi:thermometer)",
+  byte_order: "Byte and word order", scale: "Scale factor", offset: "Offset",
+  unit: "Unit", min_value: "Minimum value", max_value: "Maximum value", step: "Step size",
 };
 const errors = {
-  number_requires_holding: "Schreibbare Datenpunkte benötigen ein Holding-Register.",
-  max_must_exceed_min: "Der Maximalwert muss größer sein als der Minimalwert.",
-  no_datapoints: "Der Datenpunkt ist nicht mehr vorhanden. Aktualisiere die Tabelle.",
+  number_requires_holding: "Writable data points require holding registers.",
+  max_must_exceed_min: "The maximum value must be greater than the minimum value.",
+  device_class_entity_mismatch: "This device class is unavailable for the selected entity type.",
+  unit_device_class_mismatch: "Enter a unit that matches the device class, such as °C for temperature or kWh for energy.",
+  state_class_sensor_only: "State classes are available only for sensors.",
+  state_class_device_class_mismatch: "This state class is incompatible with the device class.",
+  angle_requires_degrees: "Angle measurements require the unit °.",
+  invalid_icon: "Enter an icon in prefix:name format, for example mdi:thermometer.",
+  no_datapoints: "The data point is no longer available. Refresh the table.",
 };
 
 function button(text, onClick) {
@@ -65,18 +73,18 @@ class ModbusFlexCard extends HTMLElement {
         <div class="content">
           <h2></h2>
           <div class="toolbar" hidden>
-            <label>Gerät <select class="entries"></select></label>
-            <button type="button" class="primary add">Hinzufügen</button>
-            <button type="button" class="refresh">Aktualisieren</button>
+            <label>Device <select class="entries"></select></label>
+            <button type="button" class="primary add">Add</button>
+            <button type="button" class="refresh">Refresh</button>
           </div>
           <p class="status" role="status" hidden></p>
           <div class="table" hidden>
-            <table aria-label="Modbus-Datenpunkte">
+            <table aria-label="Modbus data points">
               <thead><tr>
-                <th scope="col">Name</th><th scope="col">Unit-ID</th>
-                <th scope="col">Adresse</th><th scope="col">Register</th>
-                <th scope="col">Entität</th><th scope="col">Datentyp</th>
-                <th scope="col">Einheit</th><th scope="col">Aktionen</th>
+                <th scope="col">Name</th><th scope="col">Unit ID</th>
+                <th scope="col">Address</th><th scope="col">Register</th>
+                <th scope="col">Entity</th><th scope="col">Data type</th>
+                <th scope="col">Unit</th><th scope="col">Actions</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -90,8 +98,8 @@ class ModbusFlexCard extends HTMLElement {
           <div class="fields"></div>
           <p class="error editor-error" role="alert" hidden></p>
           <footer>
-            <button type="button" class="cancel">Abbrechen</button>
-            <button type="submit" class="primary save">Speichern</button>
+            <button type="button" class="cancel">Cancel</button>
+            <button type="submit" class="primary save">Save</button>
           </footer>
         </form>
       </dialog>
@@ -118,7 +126,7 @@ class ModbusFlexCard extends HTMLElement {
   }
 
   setConfig(config) {
-    this.$("h2").textContent = config.title ?? "Modbus-Datenpunkte";
+    this.$("h2").textContent = config.title ?? "Modbus data points";
     this.configured = true;
     this.initialize();
   }
@@ -148,7 +156,7 @@ class ModbusFlexCard extends HTMLElement {
     } else {
       this.entries = [];
       this.renderTable();
-      this.status("Für die Datenpunktverwaltung sind Administratorrechte erforderlich.");
+      this.status("Administrator access is required to manage data points.");
     }
   }
 
@@ -165,7 +173,7 @@ class ModbusFlexCard extends HTMLElement {
     this.$(".toolbar").hidden = false;
     this.$(".refresh").disabled = true;
     this.$(".add").disabled = true;
-    this.status("Datenpunkte werden geladen …");
+    this.status("Loading data points…");
     try {
       const entries = await this._hass.callWS({ type: "modbus_flex/datapoints" });
       if (this.listRequest !== request || !this._hass.user.is_admin) return;
@@ -179,7 +187,7 @@ class ModbusFlexCard extends HTMLElement {
       if (this.listRequest === request) {
         this.entries = [];
         this.renderTable();
-        this.status(error.message || "Die Datenpunkte konnten nicht geladen werden.", true);
+        this.status(error.message || "Could not load data points.", true);
       }
     } finally {
       if (this.listRequest === request) this.$(".refresh").disabled = false;
@@ -194,8 +202,8 @@ class ModbusFlexCard extends HTMLElement {
     this.$(".table").hidden = !entry?.datapoints.length;
     const rows = this.$("tbody");
     rows.replaceChildren();
-    this.status(!entry ? "Kein Modbus-Flex-Gerät eingerichtet." :
-      entry.datapoints.length ? "" : "Dieses Gerät hat noch keine Datenpunkte.");
+    this.status(!entry ? "No Modbus Flex devices are configured." :
+      entry.datapoints.length ? "" : "This device has no data points.");
 
     for (const point of entry?.datapoints ?? []) {
       const row = rows.insertRow();
@@ -207,10 +215,10 @@ class ModbusFlexCard extends HTMLElement {
       }
       const actions = document.createElement("div");
       actions.className = "actions";
-      const edit = button("Bearbeiten", () => this.openEditor("edit_datapoint", point));
-      const remove = button("Löschen", () => this.openEditor("remove_datapoint", point));
-      edit.setAttribute("aria-label", `${point.name} bearbeiten`);
-      remove.setAttribute("aria-label", `${point.name} löschen`);
+      const edit = button("Edit", () => this.openEditor("edit_datapoint", point));
+      const remove = button("Delete", () => this.openEditor("remove_datapoint", point));
+      edit.setAttribute("aria-label", `Edit ${point.name}`);
+      remove.setAttribute("aria-label", `Delete ${point.name}`);
       actions.append(edit, remove);
       row.insertCell().append(actions);
     }
@@ -220,12 +228,12 @@ class ModbusFlexCard extends HTMLElement {
     if (this.pending || this.$("dialog").open || !this.entryId) return;
     this.editor = { action, point, entryId: this.entryId };
     const deleting = action === "remove_datapoint";
-    this.$("#editor-title").textContent = deleting ? "Datenpunkt löschen" :
-      point ? "Datenpunkt bearbeiten" : "Datenpunkt hinzufügen";
+    this.$("#editor-title").textContent = deleting ? "Delete data point" :
+      point ? "Edit data point" : "Add data point";
     const question = this.$(".question");
     question.hidden = !deleting;
-    question.textContent = deleting ? `„${point.name}“ löschen?` : "";
-    this.$(".save").textContent = deleting ? "Löschen" : "Speichern";
+    question.textContent = deleting ? `Delete “${point.name}”?` : "";
+    this.$(".save").textContent = deleting ? "Delete" : "Save";
     this.$(".fields").replaceChildren();
     this.editorError("");
     this.$("dialog").showModal();
@@ -239,7 +247,7 @@ class ModbusFlexCard extends HTMLElement {
       this.renderFields(step);
     } catch (error) {
       this.abortFlow();
-      this.editorError(error.message || "Das Formular konnte nicht geöffnet werden.");
+      this.editorError(error.message || "Could not open the form.");
     } finally {
       this.setPending(false);
     }
@@ -257,7 +265,7 @@ class ModbusFlexCard extends HTMLElement {
   }
 
   flowError(step) {
-    return new Error(errors[step.reason] || "Die Änderung konnte nicht gespeichert werden.");
+    return new Error(errors[step.reason] || "Could not save the change.");
   }
 
   renderFields(step) {
@@ -283,7 +291,7 @@ class ModbusFlexCard extends HTMLElement {
       fields.append(label);
     }
     this.editorError(Object.values(step.errors ?? {}).map(
-      (error) => errors[error] || "Bitte überprüfe deine Eingaben."
+      (error) => errors[error] || "Check the form values."
     ).join(" "));
   }
 
@@ -318,7 +326,7 @@ class ModbusFlexCard extends HTMLElement {
       await this.loadEntries();
     } catch (error) {
       if (deleting) this.abortFlow();
-      this.editorError(error.message || "Die Änderung konnte nicht gespeichert werden.");
+      this.editorError(error.message || "Could not save the change.");
     } finally {
       this.setPending(false);
     }

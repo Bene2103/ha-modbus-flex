@@ -1,0 +1,104 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up a Modbus TCP device",
+        "data": {
+          "name": "Device name",
+          "host": "Host or IP address",
+          "port": "Port",
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This device is already configured."
+    }
+  },
+  "options": {
+    "error": {
+      "number_requires_holding": "Writable number entities require holding registers.",
+      "max_must_exceed_min": "The maximum value must be greater than the minimum value.",
+      "device_class_entity_mismatch": "This device class is unavailable for the selected entity type.",
+      "unit_device_class_mismatch": "Enter a unit that matches the device class, such as °C for temperature or kWh for energy.",
+      "state_class_sensor_only": "State classes are available only for sensors.",
+      "state_class_device_class_mismatch": "This state class is incompatible with the device class.",
+      "angle_requires_degrees": "Angle measurements require the unit °.",
+      "invalid_icon": "Enter an icon in prefix:name format, for example mdi:thermometer."
+    },
+    "step": {
+      "init": {
+        "title": "Manage Modbus Flex",
+        "menu_options": {
+          "add_datapoint": "Add data point",
+          "edit_datapoint": "Edit data point",
+          "remove_datapoint": "Delete data point",
+          "settings": "Change polling interval"
+        }
+      },
+      "add_datapoint": {
+        "title": "Add data point",
+        "data": {
+          "name": "Name",
+          "slave_id": "Modbus unit ID",
+          "address": "Register address",
+          "register_type": "Register type",
+          "entity_type": "Entity type (sensor or number)",
+          "device_class": "Device class",
+          "state_class": "State class (sensors only)",
+          "icon": "Icon (e.g. mdi:thermometer)",
+          "data_type": "Data type",
+          "byte_order": "Byte and word order",
+          "scale": "Scale factor",
+          "offset": "Offset",
+          "unit": "Unit",
+          "min_value": "Minimum value",
+          "max_value": "Maximum value",
+          "step": "Step size"
+        }
+      },
+      "edit_datapoint": {
+        "title": "Select a data point to edit",
+        "data": {
+          "datapoint_id": "Data point"
+        }
+      },
+      "edit_datapoint_form": {
+        "title": "Edit data point",
+        "data": {
+          "name": "Name",
+          "slave_id": "Modbus unit ID",
+          "address": "Register address",
+          "register_type": "Register type",
+          "entity_type": "Entity type (sensor or number)",
+          "device_class": "Device class",
+          "state_class": "State class (sensors only)",
+          "icon": "Icon (e.g. mdi:thermometer)",
+          "data_type": "Data type",
+          "byte_order": "Byte and word order",
+          "scale": "Scale factor",
+          "offset": "Offset",
+          "unit": "Unit",
+          "min_value": "Minimum value",
+          "max_value": "Maximum value",
+          "step": "Step size"
+        }
+      },
+      "remove_datapoint": {
+        "title": "Delete data point",
+        "data": {
+          "datapoint_id": "Select a data point"
+        }
+      },
+      "settings": {
+        "title": "Change polling interval",
+        "data": {
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    },
+    "abort": {
+      "no_datapoints": "No data points are configured."
+    }
+  }
+}

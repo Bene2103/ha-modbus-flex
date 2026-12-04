@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 import uuid
 
+from homeassistant.components.number.const import DEVICE_CLASS_UNITS as NUMBER_CLASS_UNITS
+from homeassistant.components.number.const import NumberDeviceClass
+from homeassistant.components.sensor.const import (
+    DEVICE_CLASS_STATE_CLASSES,
+    DEVICE_CLASS_UNITS as SENSOR_CLASS_UNITS,
+    SensorDeviceClass,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
@@ -30,6 +39,43 @@ from .const import (
 )
 
 
+_SENSOR_CLASSES = {device_class.value for device_class in SensorDeviceClass} - {
+    "date", "enum", "timestamp", "uptime"
+}
+_NUMBER_CLASSES = {device_class.value for device_class in NumberDeviceClass}
+_DEVICE_CLASS_LABELS = {
+    "current": "Current",
+    "energy": "Energy",
+    "frequency": "Frequency",
+    "humidity": "Humidity",
+    "power": "Power",
+    "pressure": "Pressure",
+    "temperature": "Temperature",
+    "voltage": "Voltage",
+    "volume_flow_rate": "Volume flow rate",
+}
+_DEVICE_CLASS_OPTIONS = {
+    "": "None",
+    **{
+        value: _DEVICE_CLASS_LABELS.get(value, value.replace("_", " ").capitalize())
+        for value in sorted(_SENSOR_CLASSES | _NUMBER_CLASSES)
+    },
+}
+_STATE_CLASS_LABELS = {
+    "measurement": "Measurement",
+    "measurement_angle": "Angle measurement",
+    "total": "Total",
+    "total_increasing": "Increasing total",
+}
+_STATE_CLASS_OPTIONS = {
+    "": "None",
+    **{
+        state_class.value: _STATE_CLASS_LABELS.get(state_class.value, state_class.value)
+        for state_class in SensorStateClass
+    },
+}
+
+
 def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
     """Build schema for adding or editing a Modbus datapoint."""
     d = defaults or {}
@@ -48,6 +94,13 @@ def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schem
             vol.Required(
                 "entity_type", default=d.get("entity_type", ENTITY_TYPE_SENSOR)
             ): vol.In(SUPPORTED_ENTITY_TYPES),
+            vol.Optional("device_class", default=d.get("device_class") or ""): vol.In(
+                _DEVICE_CLASS_OPTIONS
+            ),
+            vol.Optional("state_class", default=d.get("state_class") or ""): vol.In(
+                _STATE_CLASS_OPTIONS
+            ),
+            vol.Optional("icon", default=d.get("icon") or ""): str,
             vol.Required(
                 "data_type", default=d.get("data_type", TYPE_UINT16)
             ): vol.In(SUPPORTED_DATA_TYPES),
@@ -77,6 +130,9 @@ def _extract_datapoint_payload(
         "address": int(user_input["address"]),
         "register_type": user_input["register_type"],
         "entity_type": user_input["entity_type"],
+        "device_class": user_input.get("device_class") or None,
+        "state_class": user_input.get("state_class") or None,
+        "icon": user_input.get("icon", "").strip() or None,
         "data_type": user_input["data_type"],
         "byte_order": user_input["byte_order"],
         "scale": float(user_input["scale"]),
@@ -124,7 +180,7 @@ class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_NAME, default="Modbus Gerät"): str,
+                vol.Required(CONF_NAME, default="Modbus device"): str,
                 vol.Required(CONF_HOST): str,
                 vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=65535)
@@ -167,13 +223,39 @@ class ModbusFlexOptionsFlow(OptionsFlow):
     ) -> dict[str, str]:
         """Validate logical constraints of a datapoint."""
         errors: dict[str, str] = {}
-        if (
-            user_input["entity_type"] == ENTITY_TYPE_NUMBER
-            and user_input["register_type"] != REG_HOLDING
-        ):
+        is_number = user_input["entity_type"] == ENTITY_TYPE_NUMBER
+        if is_number and user_input["register_type"] != REG_HOLDING:
             errors["register_type"] = "number_requires_holding"
         if user_input["min_value"] >= user_input["max_value"]:
             errors["max_value"] = "max_must_exceed_min"
+
+        device_class = user_input.get("device_class")
+        state_class = user_input.get("state_class")
+        unit = user_input.get("unit", "").strip() or None
+        if state_class and is_number:
+            errors["state_class"] = "state_class_sensor_only"
+        if device_class:
+            classes = _NUMBER_CLASSES if is_number else _SENSOR_CLASSES
+            class_units = NUMBER_CLASS_UNITS if is_number else SENSOR_CLASS_UNITS
+            if device_class not in classes:
+                errors["device_class"] = "device_class_entity_mismatch"
+            elif device_class in class_units and unit not in class_units[device_class]:
+                errors["unit"] = "unit_device_class_mismatch"
+
+            allowed_states = DEVICE_CLASS_STATE_CLASSES.get(device_class)
+            if (
+                not is_number
+                and state_class
+                and allowed_states is not None
+                and state_class not in allowed_states
+            ):
+                errors["state_class"] = "state_class_device_class_mismatch"
+        if state_class == "measurement_angle" and not is_number and unit != "°":
+            errors["unit"] = "angle_requires_degrees"
+
+        icon = user_input.get("icon", "").strip()
+        if icon and not re.fullmatch(r"[a-z0-9_-]+:[a-z0-9_-]+", icon):
+            errors["icon"] = "invalid_icon"
         return errors
 
     async def async_step_add_datapoint(

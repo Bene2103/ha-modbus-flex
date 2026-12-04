@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.number.const import NumberDeviceClass
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -48,6 +49,9 @@ class ModbusFlexNumber(CoordinatorEntity[ModbusFlexCoordinator], NumberEntity):
         self._attr_name: str = datapoint["name"]
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{self._dp_id}_number"
         self._attr_native_unit_of_measurement = datapoint.get("unit")
+        if device_class := datapoint.get("device_class"):
+            self._attr_device_class = NumberDeviceClass(device_class)
+        self._attr_icon = datapoint.get("icon")
         self._attr_native_min_value = float(datapoint.get("min_value", 0.0))
         self._attr_native_max_value = float(datapoint.get("max_value", 100.0))
         self._attr_native_step = float(datapoint.get("step", 1.0))

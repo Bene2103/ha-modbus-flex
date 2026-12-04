@@ -4,8 +4,8 @@
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["http", "websocket_api"],
-  "documentation": "https://github.com/example/modbus_flex",
+  "documentation": "https://github.com/Bene2103/ha-modbus-flex#readme",
   "iot_class": "local_polling",
   "requirements": ["pymodbus>=3.6.0"],
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

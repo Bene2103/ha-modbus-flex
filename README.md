@@ -1,59 +1,62 @@
 <p align="center">
-  <img src="custom_components/modbus-flex/brand/logo.png" alt="Modbus Flex Logo" height="120" />
+  <img src="custom_components/modbus-flex/brand/logo.png" alt="Modbus Flex logo" height="120" />
 </p>
 
 # Modbus Flex
 
-Benutzerdefinierte Home-Assistant-Integration zum Einrichten von Modbus-TCP-Geräten und dynamischen Verwalten von Datenpunkten über die Weboberfläche. Diese Integration wurde mit Hilfe von KI erstellt.
+Modbus Flex is a custom Home Assistant integration for connecting Modbus TCP devices and managing their data points in the Home Assistant interface. The integration was built with the help of AI.
 
-## Funktionen
+## Features
 
-* **Einrichtung über Config Flow:** Host/IP, Port und Abfrageintervall direkt in Home Assistant konfigurieren.
-* **Datenpunkte über Options Flow verwalten:** Datenpunkte hinzufügen, bearbeiten, löschen und das Abfrageintervall nachträglich anpassen.
-* **Unit-ID pro Datenpunkt:** Ein Modbus-TCP-Gerät kann über dieselbe Verbindung Register mit unterschiedlichen Unit-IDs lesen und schreiben.
-* **Sensor- und Number-Entitäten:**
-  * `sensor` für Holding- und Input-Register (`uint16`, `int16`, `uint32`, `int32`, `float32`).
-  * `number` für schreibbare Holding-Register inklusive Grenzwerten (`min_value`, `max_value`) und Schrittweite (`step`).
-* **Byte- / Word-Order & Skalierung:** Unterstützung für `big`, `little`, `word_swap` und `little_word_swap` sowie linearem Skalierungsfaktor und Offset (`Rohwert * scale + offset` bzw. umgekehrt beim Schreiben).
+- Configure the host or IP address, port, and polling interval in Home Assistant.
+- Add, edit, or delete data points and change the polling interval after setup.
+- Set a Modbus unit ID per data point to read and write registers across multiple unit IDs over one TCP connection.
+- Create sensor entities for holding and input registers. Supported data types are `uint16`, `int16`, `uint32`, `int32`, and `float32`.
+- Create writable number entities for holding registers with a minimum, maximum, and step size.
+- Set the byte and word order to `big`, `little`, `word_swap`, or `little_word_swap`. Modbus Flex applies `raw_value * scale + offset` when reading and reverses the calculation when writing.
 
 ## Installation
 
-### Manuell
+### Manual installation
 
-1. Kopiere den Inhalt von `custom_components/modbus-flex` nach `/config/custom_components/modbus_flex` in deiner Home-Assistant-Installation.
-2. Starte Home Assistant neu.
-3. Gehe zu **Einstellungen → Geräte & Dienste → Integration hinzufügen** und suche nach **Modbus Flex**.
+1. Copy the contents of `custom_components/modbus-flex` to `/config/custom_components/modbus_flex` in your Home Assistant installation. When updating by copying over an older installation, remove any leftover `translations/de.json` from that folder to use the new English labels.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration** and search for **Modbus Flex**.
 
-### HACS (Benutzerdefiniertes Repository)
+### HACS custom repository
 
-1. Öffne in Home Assistant **HACS → Drei-Punkte-Menü → Benutzerdefinierte Repositories**.
-2. Trage die URL deines GitHub-Repositories ein und wähle als Kategorie **Integration**.
-3. Installiere **Modbus Flex** und starte Home Assistant neu.
+1. In Home Assistant, open **HACS → three-dot menu → Custom repositories**.
+2. Add [Bene2103/ha-modbus-flex](https://github.com/Bene2103/ha-modbus-flex) and select **Integration** as the category.
+3. Install **Modbus Flex** and restart Home Assistant.
 
-## Datenpunkte verwalten
+## Manage data points
 
-Öffne nach dem Anlegen des Geräts unter **Einstellungen → Geräte & Dienste → Modbus Flex** den Punkt **Konfigurieren**:
+After adding the device, go to **Settings → Devices & services → Modbus Flex** and select **Configure** for the relevant entry.
 
-* **Datenpunkt hinzufügen:** Legt einen neuen Datenpunkt mit Modbus Unit-ID (Standard `1`), Registeradresse, Registertyp (`holding` / `input`), Entitätstyp (`sensor` / `number`), Datentyp, Byte-/Word-Reihenfolge, Skalierung, Offset und Einheit an.
-* **Datenpunkt bearbeiten:** Passt bestehende Parameter an, ohne die interne ID des Datenpunkts zu verändern.
-* **Datenpunkt löschen:** Entfernt einen Datenpunkt aus der Konfiguration.
-* **Intervall anpassen:** Ändert das Polling-Intervall in Sekunden.
+- **Add data point** to set the unit ID (default `1`), register address and type, entity type, data type, byte and word order, scale, offset, and unit.
+- **Edit data point** to change its settings while keeping its internal ID.
+- **Delete data point** to remove it from the configuration.
+- **Change polling interval** to set the time between polls in seconds.
 
-Beim Aktualisieren übernehmen vorhandene Datenpunkte automatisch die bisherige Unit-ID ihrer Verbindung. Du kannst sie anschließend einzeln bearbeiten.
+When upgrading from a version that used one unit ID per connection, existing data points inherit that unit ID. You can then change it for each data point.
 
-### Datenpunkte im Dashboard verwalten
+Sensors and writable numbers support an optional device class and icon. Sensors can also have a state class. For example, a temperature sensor can use the **Temperature** device class, the unit `°C`, the **Measurement** state class, and the `mdi:thermometer` icon.
 
-Die Karte listet die Modbus-Datenpunkte pro Gerät mit Unit-ID, Registeradresse, Registertyp, Entitätstyp, Datentyp und Einheit. Datenpunkte lassen sich in der Tabelle hinzufügen, bearbeiten und löschen. Die Verwaltung ist Home-Assistant-Administratoren vorbehalten.
+### Manage data points from the dashboard
 
-1. Starte Home Assistant nach der Installation der Integration neu.
-2. Öffne **Einstellungen → Dashboards → Ressourcen** und füge `/modbus_flex/modbus-flex-card.js` als **JavaScript-Modul** hinzu. Falls der Menüpunkt fehlt, aktiviere den erweiterten Modus in deinem Profil. Bei YAML-verwalteten Ressourcen trägst du dieselbe URL mit `type: module` ein.
-3. Öffne dein Dashboard im Bearbeitungsmodus und füge eine **manuelle Karte** mit diesem YAML hinzu.
+The card lists data points by device and shows the unit ID, register address and type, entity type, data type, and unit. Home Assistant administrators can add, edit, and delete data points directly from the card.
+
+1. Restart Home Assistant after installing or updating Modbus Flex.
+2. Go to **Settings → Dashboards → three-dot menu → Resources** and add `/modbus_flex/modbus-flex-card.js` as a **JavaScript module**. If Resources is hidden, enable **Advanced Mode** in your profile. For YAML-managed resources, use the same URL with `type: module`.
+3. Reload the dashboard in your browser. Open the dashboard editor and add a **Manual** card with this configuration.
 
 ```yaml
 type: custom:modbus-flex-card
-title: Modbus-Datenpunkte
+title: Modbus data points
 ```
 
-## Lizenz
+If Home Assistant reports **Custom element doesn't exist**, open `/modbus_flex/modbus-flex-card.js` on your Home Assistant address in a new browser tab. If the browser displays or downloads the JavaScript, check that the resource type is **JavaScript module** and reload the dashboard. If it returns **404**, check the installed Modbus Flex version and restart Home Assistant. If the **404** persists, check the Home Assistant logs for a `modbus_flex` setup error.
 
-Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
+## License
+
+This project is released under the [MIT License](LICENSE.md).

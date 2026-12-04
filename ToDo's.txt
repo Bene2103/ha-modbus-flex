@@ -1,4 +1,4 @@
 entity type (energy dashboard)
   -device_class
-select entity for operation state (betriebswahl)
+select entity for operating mode
 device-address per modbus datapoint
