@@ -4,11 +4,19 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_DATAPOINTS, CONF_SLAVE_ID, DEFAULT_SLAVE_ID, PLATFORMS
 from .coordinator import ModbusFlexCoordinator
+from .dashboard import async_setup_dashboard
 
 type ModbusFlexConfigEntry = ConfigEntry[ModbusFlexCoordinator]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Set up the dashboard resource and its data endpoint once."""
+    await async_setup_dashboard(hass)
+    return True
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ModbusFlexConfigEntry) -> bool:

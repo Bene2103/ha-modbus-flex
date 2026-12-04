@@ -32,6 +32,7 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+ILLEGAL_DATA_ADDRESS = 0x02
 
 
 def _register_count(data_type: str) -> int:
@@ -138,6 +139,7 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.entry = entry
         self.host: str = entry.data[CONF_HOST]
         self.port: int = entry.data[CONF_PORT]
+        self._invalid_addresses: set[str] = set()
 
         scan_interval = entry.options.get(
             CONF_SCAN_INTERVAL,
@@ -204,15 +206,23 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
 
                 if response.isError() or not getattr(response, "registers", None):
-                    raise UpdateFailed(
+                    message = (
                         f"Modbus read error on {dp['name']} "
                         f"(unit {slave_id}, addr {address}): {response}"
                     )
+                    if getattr(response, "exception_code", None) != ILLEGAL_DATA_ADDRESS:
+                        raise UpdateFailed(message)
+
+                    if dp_id not in self._invalid_addresses:
+                        _LOGGER.warning("%s", message)
+                        self._invalid_addresses.add(dp_id)
+                    continue
 
                 raw_value = _decode_registers(
                     list(response.registers[:count]), data_type, byte_order
                 )
                 results[dp_id] = round(raw_value * scale + offset, 6)
+                self._invalid_addresses.discard(dp_id)
 
             return results
 

@@ -41,6 +41,19 @@ Benutzerdefinierte Home-Assistant-Integration zum Einrichten von Modbus-TCP-Ger�
 
 Beim Aktualisieren übernehmen vorhandene Datenpunkte automatisch die bisherige Unit-ID ihrer Verbindung. Du kannst sie anschließend einzeln bearbeiten.
 
+### Datenpunkte im Dashboard verwalten
+
+Die Karte listet die Modbus-Datenpunkte pro Gerät mit Unit-ID, Registeradresse, Registertyp, Entitätstyp, Datentyp und Einheit. Datenpunkte lassen sich in der Tabelle hinzufügen, bearbeiten und löschen. Die Verwaltung ist Home-Assistant-Administratoren vorbehalten.
+
+1. Starte Home Assistant nach der Installation der Integration neu.
+2. Öffne **Einstellungen → Dashboards → Ressourcen** und füge `/modbus_flex/modbus-flex-card.js` als **JavaScript-Modul** hinzu. Falls der Menüpunkt fehlt, aktiviere den erweiterten Modus in deinem Profil. Bei YAML-verwalteten Ressourcen trägst du dieselbe URL mit `type: module` ein.
+3. Öffne dein Dashboard im Bearbeitungsmodus und füge eine **manuelle Karte** mit diesem YAML hinzu.
+
+```yaml
+type: custom:modbus-flex-card
+title: Modbus-Datenpunkte
+```
+
 ## Lizenz
 
 Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).

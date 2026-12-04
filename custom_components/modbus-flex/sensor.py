@@ -52,6 +52,11 @@ class ModbusFlexSensor(CoordinatorEntity[ModbusFlexCoordinator], SensorEntity):
         )
 
     @property
+    def available(self) -> bool:
+        """Return whether the latest update contains this sensor's value."""
+        return super().available and self._dp_id in (self.coordinator.data or {})
+
+    @property
     def native_value(self) -> Any:
         """Return the sensor state."""
         if not self.coordinator.data:

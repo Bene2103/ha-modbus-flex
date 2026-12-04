@@ -59,6 +59,11 @@ class ModbusFlexNumber(CoordinatorEntity[ModbusFlexCoordinator], NumberEntity):
         )
 
     @property
+    def available(self) -> bool:
+        """Return whether the latest update contains this number's value."""
+        return super().available and self._dp_id in (self.coordinator.data or {})
+
+    @property
     def native_value(self) -> float | None:
         """Return the current scaled register value."""
         if not self.coordinator.data:

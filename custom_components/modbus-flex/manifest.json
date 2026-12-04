@@ -3,9 +3,9 @@
   "name": "Modbus Flex",
   "codeowners": [],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["http", "websocket_api"],
   "documentation": "https://github.com/example/modbus_flex",
   "iot_class": "local_polling",
   "requirements": ["pymodbus>=3.6.0"],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
