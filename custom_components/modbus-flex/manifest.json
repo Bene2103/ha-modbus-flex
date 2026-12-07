@@ -7,5 +7,5 @@
   "documentation": "https://github.com/Bene2103/ha-modbus-flex#readme",
   "iot_class": "local_polling",
   "requirements": ["pymodbus>=3.6.0"],
-  "version": "0.8.0"
+  "version": "0.9.0"
 }

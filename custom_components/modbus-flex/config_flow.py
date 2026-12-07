@@ -52,6 +52,20 @@ _NUMBER_CLASSES = {device_class.value for device_class in NumberDeviceClass}
 _NO_CLASS = "none"
 
 
+DEVICE_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_NAME, default="Modbus TCP"): str,
+        vol.Required(CONF_HOST): str,
+        vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=65535)
+        ),
+        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=3600)
+        ),
+    }
+)
+
+
 try:
     _SELECT_OPTIONS_SELECTOR = ObjectSelector(
         {
@@ -220,6 +234,68 @@ def _extract_datapoint_payload(
     }
 
 
+def _validate_datapoint_input(
+    user_input: dict[str, Any]
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Validate logical constraints of a datapoint."""
+    errors: dict[str, str] = {}
+    entity_type = user_input["entity_type"]
+    is_number = entity_type == ENTITY_TYPE_NUMBER
+    is_select = entity_type == ENTITY_TYPE_SELECT
+    uses_named_values = entity_type in (ENTITY_TYPE_SELECT, ENTITY_TYPE_TEXT_SENSOR)
+    select_options: list[dict[str, Any]] = []
+    if is_number and user_input["register_type"] != REG_HOLDING:
+        errors["register_type"] = "number_requires_holding"
+    if is_select and user_input["register_type"] != REG_HOLDING:
+        errors["register_type"] = "select_requires_holding"
+    if not uses_named_values and user_input["min_value"] >= user_input["max_value"]:
+        errors["max_value"] = "max_must_exceed_min"
+
+    device_class = _optional_class(user_input.get("device_class"))
+    state_class = _optional_class(user_input.get("state_class"))
+    unit = user_input.get("unit", "").strip() or None
+    if state_class and entity_type != ENTITY_TYPE_SENSOR:
+        errors["state_class"] = "state_class_sensor_only"
+    if device_class and uses_named_values:
+        errors["device_class"] = "device_class_entity_mismatch"
+    elif device_class:
+        classes = _NUMBER_CLASSES if is_number else _SENSOR_CLASSES
+        class_units = NUMBER_CLASS_UNITS if is_number else SENSOR_CLASS_UNITS
+        if device_class not in classes:
+            errors["device_class"] = "device_class_entity_mismatch"
+        elif device_class in class_units and unit not in class_units[device_class]:
+            errors["unit"] = "unit_device_class_mismatch"
+
+        allowed_states = DEVICE_CLASS_STATE_CLASSES.get(device_class)
+        if (
+            not is_number
+            and state_class
+            and allowed_states is not None
+            and state_class not in allowed_states
+        ):
+            errors["state_class"] = "state_class_device_class_mismatch"
+    if state_class == "measurement_angle" and entity_type == ENTITY_TYPE_SENSOR and unit != "°":
+        errors["unit"] = "angle_requires_degrees"
+
+    icon = user_input.get("icon", "").strip()
+    if icon and not re.fullmatch(r"[a-z0-9_-]+:[a-z0-9_-]+", icon):
+        errors["icon"] = "invalid_icon"
+    if uses_named_values:
+        if user_input["scale"] != 1.0 or user_input["offset"] != 0.0:
+            errors["scale"] = "named_values_require_raw_values"
+        if unit is not None:
+            errors["unit"] = "named_values_no_unit"
+        if user_input["data_type"] == TYPE_FLOAT32:
+            errors["data_type"] = "named_values_require_integer"
+        else:
+            try:
+                select_options = _parse_select_options(user_input)
+            except ValueError as err:
+                errors[CONF_SELECT_OPTIONS] = str(err)
+
+    return errors, select_options
+
+
 class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Modbus Flex."""
 
@@ -230,43 +306,40 @@ class ModbusFlexConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle the initial step."""
         if user_input is not None:
-            host = user_input[CONF_HOST]
-            port = user_input[CONF_PORT]
-            await self.async_set_unique_id(f"{host}:{port}")
-            self._abort_if_unique_id_configured()
-            # Migrated entries keep their original unique IDs.
-            if any(
-                entry.data.get(CONF_HOST) == host and entry.data.get(CONF_PORT) == port
-                for entry in self._async_current_entries()
-            ):
-                return self.async_abort(reason="already_configured")
+            return await self._async_create_device(user_input, [])
+        return self.async_show_form(step_id="user", data_schema=DEVICE_SCHEMA)
 
-            return self.async_create_entry(
-                title=user_input[CONF_NAME],
-                data={
-                    CONF_HOST: host,
-                    CONF_PORT: port,
-                    CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
-                },
-                options={
-                    CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
-                    CONF_DATAPOINTS: [],
-                },
-            )
+    async def async_step_import(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        """Create a Modbus connection with its validated CSV datapoints."""
+        return await self._async_create_device(user_input, user_input[CONF_DATAPOINTS])
 
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_NAME, default="Modbus TCP"): str,
-                vol.Required(CONF_HOST): str,
-                vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
-                    vol.Coerce(int), vol.Range(min=1, max=65535)
-                ),
-                vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): vol.All(
-                    vol.Coerce(int), vol.Range(min=1, max=3600)
-                ),
-            }
+    async def _async_create_device(
+        self, user_input: dict[str, Any], datapoints: list[dict[str, Any]]
+    ) -> ConfigFlowResult:
+        """Create a device and apply the same duplicate check for both flows."""
+        host = user_input[CONF_HOST]
+        port = user_input[CONF_PORT]
+        await self.async_set_unique_id(f"{host}:{port}")
+        self._abort_if_unique_id_configured()
+        # Migrated entries keep their original unique IDs.
+        if any(
+            entry.data.get(CONF_HOST) == host and entry.data.get(CONF_PORT) == port
+            for entry in self._async_current_entries()
+        ):
+            return self.async_abort(reason="already_configured")
+
+        return self.async_create_entry(
+            title=user_input[CONF_NAME],
+            data={
+                CONF_HOST: host,
+                CONF_PORT: port,
+                CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+            },
+            options={
+                CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                CONF_DATAPOINTS: datapoints,
+            },
         )
-        return self.async_show_form(step_id="user", data_schema=schema)
 
     @staticmethod
     @callback
@@ -294,74 +367,13 @@ class ModbusFlexOptionsFlow(OptionsFlow):
             ],
         )
 
-    def _validate_datapoint_input(
-        self, user_input: dict[str, Any]
-    ) -> tuple[dict[str, str], list[dict[str, Any]]]:
-        """Validate logical constraints of a datapoint."""
-        errors: dict[str, str] = {}
-        entity_type = user_input["entity_type"]
-        is_number = entity_type == ENTITY_TYPE_NUMBER
-        is_select = entity_type == ENTITY_TYPE_SELECT
-        uses_named_values = entity_type in (ENTITY_TYPE_SELECT, ENTITY_TYPE_TEXT_SENSOR)
-        select_options: list[dict[str, Any]] = []
-        if is_number and user_input["register_type"] != REG_HOLDING:
-            errors["register_type"] = "number_requires_holding"
-        if is_select and user_input["register_type"] != REG_HOLDING:
-            errors["register_type"] = "select_requires_holding"
-        if not uses_named_values and user_input["min_value"] >= user_input["max_value"]:
-            errors["max_value"] = "max_must_exceed_min"
-
-        device_class = _optional_class(user_input.get("device_class"))
-        state_class = _optional_class(user_input.get("state_class"))
-        unit = user_input.get("unit", "").strip() or None
-        if state_class and entity_type != ENTITY_TYPE_SENSOR:
-            errors["state_class"] = "state_class_sensor_only"
-        if device_class and uses_named_values:
-            errors["device_class"] = "device_class_entity_mismatch"
-        elif device_class:
-            classes = _NUMBER_CLASSES if is_number else _SENSOR_CLASSES
-            class_units = NUMBER_CLASS_UNITS if is_number else SENSOR_CLASS_UNITS
-            if device_class not in classes:
-                errors["device_class"] = "device_class_entity_mismatch"
-            elif device_class in class_units and unit not in class_units[device_class]:
-                errors["unit"] = "unit_device_class_mismatch"
-
-            allowed_states = DEVICE_CLASS_STATE_CLASSES.get(device_class)
-            if (
-                not is_number
-                and state_class
-                and allowed_states is not None
-                and state_class not in allowed_states
-            ):
-                errors["state_class"] = "state_class_device_class_mismatch"
-        if state_class == "measurement_angle" and entity_type == ENTITY_TYPE_SENSOR and unit != "°":
-            errors["unit"] = "angle_requires_degrees"
-
-        icon = user_input.get("icon", "").strip()
-        if icon and not re.fullmatch(r"[a-z0-9_-]+:[a-z0-9_-]+", icon):
-            errors["icon"] = "invalid_icon"
-        if uses_named_values:
-            if user_input["scale"] != 1.0 or user_input["offset"] != 0.0:
-                errors["scale"] = "named_values_require_raw_values"
-            if unit is not None:
-                errors["unit"] = "named_values_no_unit"
-            if user_input["data_type"] == TYPE_FLOAT32:
-                errors["data_type"] = "named_values_require_integer"
-            else:
-                try:
-                    select_options = _parse_select_options(user_input)
-                except ValueError as err:
-                    errors[CONF_SELECT_OPTIONS] = str(err)
-
-        return errors, select_options
-
     async def async_step_add_datapoint(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Add a new Modbus datapoint."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors, select_options = self._validate_datapoint_input(user_input)
+            errors, select_options = _validate_datapoint_input(user_input)
             if not errors:
                 datapoints = list(self.config_entry.options.get(CONF_DATAPOINTS, []))
                 datapoints.append(
@@ -414,7 +426,7 @@ class ModbusFlexOptionsFlow(OptionsFlow):
 
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors, select_options = self._validate_datapoint_input(user_input)
+            errors, select_options = _validate_datapoint_input(user_input)
             if not errors:
                 updated_dp = _extract_datapoint_payload(existing["id"], user_input, select_options)
                 updated_list = [

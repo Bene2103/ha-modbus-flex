@@ -32,6 +32,28 @@ const germanText = {
   Device: "Gerät",
   Add: "Hinzufügen",
   Refresh: "Aktualisieren",
+  "Export CSV": "CSV exportieren",
+  "Import CSV": "CSV importieren",
+  "CSV file": "CSV-Datei",
+  Destination: "Zielgerät",
+  "Create a new device": "Neues Gerät anlegen",
+  "Device name": "Gerätename",
+  "Host or IP address": "Hostname oder IP-Adresse",
+  Port: "Port",
+  "Polling interval (seconds)": "Abfrageintervall (Sekunden)",
+  "Use a fresh export to include scaling, byte order, and named options.": "Nutze einen neuen Export, um Skalierung, Byte-Reihenfolge und benannte Optionen zu übernehmen.",
+  "Configuration": "Konfiguration",
+  "Could not import the CSV file.": "Die CSV-Datei konnte nicht importiert werden.",
+  "Select a CSV file up to 1 MB.": "Wähle eine CSV-Datei bis 1 MB aus.",
+  "The CSV header does not match a Modbus Flex export.": "Der CSV-Kopf passt zu keinem Modbus-Flex-Export.",
+  "The CSV file contains no data points.": "Die CSV-Datei enthält keine Datenpunkte.",
+  "Invalid data in CSV row {name}.": "Ungültige Daten in CSV-Zeile {name}.",
+  "A device with this host and port already exists.": "Ein Gerät mit diesem Host und Port ist bereits eingerichtet.",
+  "The selected device is no longer available.": "Das ausgewählte Gerät ist nicht mehr verfügbar.",
+  "Enter a device name and host.": "Gib einen Gerätenamen und einen Hostnamen ein.",
+  "Could not create the device.": "Das Gerät konnte nicht angelegt werden.",
+  "Data points imported: {name}": "Importierte Datenpunkte: {name}",
+  "Duplicates skipped: {name}": "Übersprungene Duplikate: {name}",
   Name: "Name",
   "Current value": "Aktueller Wert",
   "Unit ID": "Unit-ID",
@@ -90,6 +112,14 @@ function button(text, onClick) {
   element.textContent = text;
   element.addEventListener("click", onClick);
   return element;
+}
+
+function csvCell(value) {
+  // Keep formula-like labels as text while preserving signed decimal values.
+  const formulaLike = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(value.replace(/^'+/, ""));
+  const decimal = /^[+-]?\d+(?:[.,]\d+)?$/.test(value);
+  const text = formulaLike && !decimal ? "'" + value : value;
+  return '"' + text.replaceAll('"', '""') + '"';
 }
 
 class ModbusFlexCard extends HTMLElement {
@@ -153,6 +183,8 @@ class ModbusFlexCard extends HTMLElement {
             <label><span data-translate>Device</span> <select class="entries"></select></label>
             <button type="button" class="primary add" data-translate>Add</button>
             <button type="button" class="refresh" data-translate>Refresh</button>
+            <button type="button" class="export" data-translate disabled>Export CSV</button>
+            <button type="button" class="import" data-translate>Import CSV</button>
           </div>
           <p class="status" role="status" hidden></p>
           <div class="table" hidden>
@@ -173,7 +205,7 @@ class ModbusFlexCard extends HTMLElement {
           </div>
         </div>
       </ha-card>
-      <dialog aria-labelledby="editor-title">
+      <dialog class="editor-dialog" aria-labelledby="editor-title">
         <form>
           <h2 id="editor-title"></h2>
           <p class="question" hidden></p>
@@ -182,6 +214,27 @@ class ModbusFlexCard extends HTMLElement {
           <footer>
             <button type="button" class="cancel" data-translate>Cancel</button>
             <button type="submit" class="primary save">Save</button>
+          </footer>
+        </form>
+      </dialog>
+      <dialog class="import-dialog" aria-labelledby="import-title">
+        <form>
+          <h2 id="import-title" data-translate>Import CSV</h2>
+          <p data-translate>Use a fresh export to include scaling, byte order, and named options.</p>
+          <div class="fields">
+            <label><span data-translate>CSV file</span><input name="file" type="file" accept=".csv,text/csv" required></label>
+            <label><span data-translate>Destination</span><select name="target"></select></label>
+          </div>
+          <div class="fields import-device" hidden>
+            <label><span data-translate>Device name</span><input name="name" value="Modbus TCP" required></label>
+            <label><span data-translate>Host or IP address</span><input name="host" required></label>
+            <label><span data-translate>Port</span><input name="port" type="number" min="1" max="65535" value="502" required></label>
+            <label><span data-translate>Polling interval (seconds)</span><input name="scan_interval" type="number" min="1" max="3600" value="10" required></label>
+          </div>
+          <p class="error import-error" role="alert" hidden></p>
+          <footer>
+            <button type="button" class="import-cancel" data-translate>Cancel</button>
+            <button type="submit" class="primary" data-translate>Import CSV</button>
           </footer>
         </form>
       </dialog>
@@ -197,13 +250,24 @@ class ModbusFlexCard extends HTMLElement {
       this.renderTable();
     });
     this.$(".refresh").addEventListener("click", () => this.loadEntries());
+    this.$(".export").addEventListener("click", () => this.exportCsv());
+    this.$(".import").addEventListener("click", () => this.openImport());
+    this.$(".import-dialog [name=target]").addEventListener("change", () => this.updateImportTarget());
+    this.$(".import-cancel").addEventListener("click", () => this.$(".import-dialog").close());
+    this.$(".import-dialog").addEventListener("cancel", (event) => {
+      if (this.importing) event.preventDefault();
+    });
+    this.$(".import-dialog form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.importCsv();
+    });
     this.$(".add").addEventListener("click", () => this.openEditor("add_datapoint"));
     this.$(".cancel").addEventListener("click", () => this.closeEditor());
-    this.$("dialog").addEventListener("cancel", (event) => {
+    this.$(".editor-dialog").addEventListener("cancel", (event) => {
       event.preventDefault();
       if (!this.pending) this.closeEditor();
     });
-    this.$("form").addEventListener("submit", (event) => {
+    this.$(".editor-dialog form").addEventListener("submit", (event) => {
       event.preventDefault();
       this.save();
     });
@@ -373,6 +437,7 @@ class ModbusFlexCard extends HTMLElement {
     this.$(".toolbar").hidden = !this._hass.user.is_admin;
     this.$(".add").disabled = !entry;
     this.$(".entries").disabled = this.entries.length < 2;
+    this.$(".export").disabled = !entry?.datapoints.length;
     this.$(".table").hidden = !entry?.datapoints.length;
     const rows = this.$("tbody");
     rows.replaceChildren();
@@ -382,6 +447,7 @@ class ModbusFlexCard extends HTMLElement {
 
     for (const point of entry?.datapoints ?? []) {
       const row = rows.insertRow();
+      row.dataset.pointId = point.id;
       row.dataset.entityId = point.entity_id ?? "";
       row.dataset.entityType = point.entity_type;
       row.insertCell().textContent = point.name;
@@ -406,6 +472,128 @@ class ModbusFlexCard extends HTMLElement {
     }
     this.updateValues();
     this.sortRows();
+  }
+
+  exportCsv() {
+    const body = this.$("tbody");
+    if (!body.rows.length) return;
+
+    const headings = this.shadowRoot.querySelectorAll("th[data-sort] [data-translate]");
+    const columns = Array.from(headings, (heading) => heading.textContent);
+    const entry = this.entries.find(({ id }) => id === this.entryId);
+    const settings = new Map(entry.datapoints.map((point) => [String(point.id), point.configuration]));
+    const rows = Array.from(body.rows, (row) => [
+      ...columns.map((_, index) => row.cells[index].textContent),
+      JSON.stringify(settings.get(row.dataset.pointId) ?? {}),
+    ]);
+    columns.push(this.text("Configuration"));
+    const separator = this.language === "de" ? ";" : ",";
+    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(separator)).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv, "\r\n"], {
+      type: "text/csv;charset=utf-8",
+    }));
+
+    const device = this.$(".entries").selectedOptions[0].textContent;
+    const name = device.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+|[.-]+$/g, "");
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name ? `modbus-flex-${name}.csv` : "modbus-flex.csv";
+    this.shadowRoot.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  openImport() {
+    const dialog = this.$(".import-dialog");
+    const form = dialog.querySelector("form");
+    form.reset();
+    const target = form.elements.target;
+    target.replaceChildren(
+      ...this.entries.map((entry) => new Option(entry.title, entry.id)),
+      new Option(this.text("Create a new device"), ""),
+    );
+    target.value = this.entryId ?? "";
+    this.updateImportTarget();
+    this.showImportError("");
+    dialog.showModal();
+  }
+
+  updateImportTarget() {
+    const form = this.$(".import-dialog form");
+    const device = form.querySelector(".import-device");
+    device.hidden = Boolean(form.elements.target.value);
+    for (const input of device.querySelectorAll("input")) input.disabled = device.hidden;
+  }
+
+  showImportError(message) {
+    const error = this.$(".import-error");
+    error.textContent = message;
+    error.hidden = !message;
+  }
+
+  importError(result) {
+    if (result.error === "csv_invalid_row") {
+      const row = this.text("Invalid data in CSV row {name}.", result.row);
+      const field = result.field === "configuration" ? this.text("Configuration") :
+        result.field ? this.fieldLabel(result.field) : "";
+      const reason = result.reason ? this.errorLabel(result.reason) : "";
+      return [row, field, reason].filter(Boolean).join(" ");
+    }
+    const messages = {
+      csv_invalid_header: "The CSV header does not match a Modbus Flex export.",
+      csv_empty: "The CSV file contains no data points.",
+      csv_invalid_device: "Enter a device name and host.",
+      csv_device_missing: "The selected device is no longer available.",
+      csv_device_failed: "Could not create the device.",
+      already_configured: "A device with this host and port already exists.",
+    };
+    return this.text(messages[result.error] ?? "Could not import the CSV file.");
+  }
+
+  async importCsv() {
+    if (this.importing) return;
+    const dialog = this.$(".import-dialog");
+    const form = dialog.querySelector("form");
+    const file = form.elements.file.files[0];
+    if (!file?.size || file.size > 1000000) {
+      this.showImportError(this.text("Select a CSV file up to 1 MB."));
+      return;
+    }
+    const data = new FormData(form);
+    const entryId = data.get("target");
+    const destination = entryId ? { entry_id: entryId } : {
+      device: {
+        name: data.get("name").trim(), host: data.get("host").trim(),
+        port: Number(data.get("port")), scan_interval: Number(data.get("scan_interval")),
+      },
+    };
+    this.importing = true;
+    const buttons = form.querySelectorAll("footer button");
+    for (const button of buttons) button.disabled = true;
+    this.showImportError("");
+    try {
+      const result = await this._hass.callWS({
+        type: "modbus_flex/import_datapoints",
+        csv: await file.text(),
+        ...destination,
+      });
+      if (result.error) {
+        this.showImportError(this.importError(result));
+        return;
+      }
+      dialog.close();
+      this.entryId = result.entry_id;
+      await this.loadEntries();
+      const messages = [this.text("Data points imported: {name}", result.added)];
+      if (result.skipped) messages.push(this.text("Duplicates skipped: {name}", result.skipped));
+      if (!this.$(".status").classList.contains("error")) this.status(messages.join(" · "));
+    } catch {
+      this.showImportError(this.text("Could not import the CSV file."));
+    } finally {
+      this.importing = false;
+      for (const button of buttons) button.disabled = false;
+    }
   }
 
   setSort(header) {
@@ -475,7 +663,7 @@ class ModbusFlexCard extends HTMLElement {
   }
 
   async openEditor(action, point) {
-    if (this.pending || this.$("dialog").open || !this.entryId) return;
+    if (this.pending || this.$(".editor-dialog").open || !this.entryId) return;
     this.editor = { action, point, entryId: this.entryId };
     const deleting = action === "remove_datapoint";
     this.$("#editor-title").textContent = this.text(deleting ? "Delete data point" :
@@ -484,9 +672,9 @@ class ModbusFlexCard extends HTMLElement {
     question.hidden = !deleting;
     question.textContent = deleting ? this.text("Delete “{name}”?", point.name) : "";
     this.$(".save").textContent = this.text(deleting ? "Delete" : "Save");
-    this.$(".fields").replaceChildren();
+    this.$(".editor-dialog .fields").replaceChildren();
     this.editorError("");
-    this.$("dialog").showModal();
+    this.$(".editor-dialog").showModal();
     this.setPending(!deleting);
     if (deleting) return;
 
@@ -521,7 +709,7 @@ class ModbusFlexCard extends HTMLElement {
   }
 
   renderFields(step) {
-    const fields = this.$(".fields");
+    const fields = this.$(".editor-dialog .fields");
     fields.replaceChildren();
     this.schema = step.data_schema;
     for (const field of this.schema) {
@@ -648,7 +836,7 @@ class ModbusFlexCard extends HTMLElement {
     if (this.pending || !this.editor) return;
     const deleting = this.editor.action === "remove_datapoint";
     if (!deleting && !this.schema) return;
-    const formData = new FormData(this.$("form"));
+    const formData = new FormData(this.$(".editor-dialog form"));
     this.setPending(true);
     this.editorError("");
     try {
@@ -716,7 +904,8 @@ class ModbusFlexCard extends HTMLElement {
     this.abortFlow();
     this.editor = undefined;
     this.schema = undefined;
-    if (this.$("dialog").open) this.$("dialog").close();
+    const dialog = this.$(".editor-dialog");
+    if (dialog.open) dialog.close();
   }
 
   getGridOptions() {

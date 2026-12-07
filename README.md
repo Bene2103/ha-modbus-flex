@@ -56,6 +56,10 @@ The card lists data points by device and shows the current value, unit ID, regis
 
 Click a data column heading to sort the table. Click it again to reverse the order. The current value column updates its order as readings change and keeps missing readings at the bottom.
 
+Click **Export CSV** to download the selected device's data points in their current order, including the values shown in the card and the settings needed to import them. The UTF-8 CSV opens in Excel. The German interface uses semicolons as separators and the English interface uses commas.
+
+Click **Import CSV** and select a Modbus Flex export. Choose an existing device to append data points and skip identical entries, or choose **Create a new device** and enter its name, host, port, and polling interval. The whole file is validated before saving. The current value column is for reference and is ignored during import. For files exported before the configuration column was added, missing settings use the standard defaults. Export again to keep settings such as scaling and named options. Select entities and text sensors require their named options.
+
 1. Restart Home Assistant after installing or updating Modbus Flex.
 2. Go to **Settings → Dashboards → three-dot menu → Resources** and add `/modbus_flex/modbus-flex-card.js` as a **JavaScript module**. If Resources is hidden, enable **Advanced Mode** in your profile. For YAML-managed resources, use the same URL with `type: module`.
 3. Reload the dashboard in your browser. Open the dashboard editor and add a **Manual** card with this configuration.
