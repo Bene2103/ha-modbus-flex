@@ -109,6 +109,11 @@ class ModbusFlexCard extends HTMLElement {
         table { border-collapse: collapse; width: 100%; text-align: start; }
         th, td { padding: 9px 10px; text-align: start; border-bottom: 1px solid var(--divider-color); }
         th { white-space: nowrap; color: var(--secondary-text-color); }
+        th .sort {
+          display: inline-flex; align-items: center; gap: 5px;
+          background: transparent; border: 0; padding: 0; font-weight: inherit;
+        }
+        th[aria-sort] .sort { color: var(--primary-text-color); }
         td:last-child { white-space: nowrap; }
         td.current-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
         button, select, input, textarea {
@@ -153,11 +158,15 @@ class ModbusFlexCard extends HTMLElement {
           <div class="table" hidden>
             <table aria-label="Modbus data points">
               <thead><tr>
-                <th scope="col" data-translate>Name</th><th scope="col" data-translate>Current value</th>
-                <th scope="col" data-translate>Unit ID</th>
-                <th scope="col" data-translate>Address</th><th scope="col" data-translate>Register</th>
-                <th scope="col" data-translate>Entity</th><th scope="col" data-translate>Data type</th>
-                <th scope="col" data-translate>Unit</th><th scope="col" data-translate>Actions</th>
+                <th scope="col" data-sort="text"><button type="button" class="sort"><span data-translate>Name</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="value"><button type="button" class="sort"><span data-translate>Current value</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="number"><button type="button" class="sort"><span data-translate>Unit ID</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="number"><button type="button" class="sort"><span data-translate>Address</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="text"><button type="button" class="sort"><span data-translate>Register</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="text"><button type="button" class="sort"><span data-translate>Entity</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="text"><button type="button" class="sort"><span data-translate>Data type</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-sort="text"><button type="button" class="sort"><span data-translate>Unit</span><span aria-hidden="true">↕</span></button></th>
+                <th scope="col" data-translate>Actions</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -179,6 +188,9 @@ class ModbusFlexCard extends HTMLElement {
     `;
     for (const element of this.shadowRoot.querySelectorAll("[data-translate]")) {
       element.dataset.translate = element.textContent;
+    }
+    for (const header of this.shadowRoot.querySelectorAll("th[data-sort]")) {
+      header.querySelector("button").addEventListener("click", () => this.setSort(header));
     }
     this.$(".entries").addEventListener("change", (event) => {
       this.entryId = event.target.value;
@@ -226,7 +238,9 @@ class ModbusFlexCard extends HTMLElement {
     this.initialize();
     const previousStates = !connectionChanged && !languageChanged && previousHass?.locale === hass.locale
       ? previousHass?.states : undefined;
-    this.updateValues(previousStates);
+    if (this.updateValues(previousStates) && this.sortHeader?.dataset.sort === "value") {
+      this.sortRows();
+    }
   }
 
   connectedCallback() {
@@ -368,6 +382,8 @@ class ModbusFlexCard extends HTMLElement {
 
     for (const point of entry?.datapoints ?? []) {
       const row = rows.insertRow();
+      row.dataset.entityId = point.entity_id ?? "";
+      row.dataset.entityType = point.entity_type;
       row.insertCell().textContent = point.name;
       const valueCell = row.insertCell();
       valueCell.className = "current-value";
@@ -389,16 +405,73 @@ class ModbusFlexCard extends HTMLElement {
       row.insertCell().append(actions);
     }
     this.updateValues();
+    this.sortRows();
+  }
+
+  setSort(header) {
+    if (this.sortHeader && this.sortHeader !== header) {
+      this.sortHeader.removeAttribute("aria-sort");
+      this.sortHeader.querySelector("[aria-hidden]").textContent = "↕";
+    }
+    const ascending = header.getAttribute("aria-sort") !== "ascending";
+    header.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+    header.querySelector("[aria-hidden]").textContent = ascending ? "↑" : "↓";
+    this.sortHeader = header;
+    this.sortRows();
+  }
+
+  sortRows() {
+    const header = this.sortHeader;
+    if (!header) return;
+
+    const body = this.$("tbody");
+    const direction = header.getAttribute("aria-sort") === "ascending" ? 1 : -1;
+    const collator = new Intl.Collator(this.language, { numeric: true, sensitivity: "base" });
+    const rows = Array.from(body.rows, (row) => ({
+      row,
+      key: this.sortKey(row, header.cellIndex, header.dataset.sort),
+    }));
+    rows.sort((a, b) => {
+      if (a.key == null) return b.key == null ? 0 : 1;
+      if (b.key == null) return -1;
+      if (typeof a.key !== typeof b.key) return typeof a.key === "number" ? -1 : 1;
+      return direction * (typeof a.key === "number"
+        ? a.key - b.key : collator.compare(a.key, b.key));
+    });
+
+    const focused = this.shadowRoot.activeElement;
+    for (const [index, { row }] of rows.entries()) {
+      if (body.rows[index] !== row) body.insertBefore(row, body.rows[index]);
+    }
+    if (focused && body.contains(focused) && this.shadowRoot.activeElement !== focused) {
+      focused.focus({ preventScroll: true });
+    }
+  }
+
+  sortKey(row, column, kind) {
+    const text = row.cells[column].textContent;
+    if (kind === "value") {
+      const state = this._hass.states?.[row.dataset.entityId]?.state;
+      if (!state?.trim() || state === "unknown" || state === "unavailable") return null;
+      const numeric = Number(state);
+      if (!usesNamedValues(row.dataset.entityType) && Number.isFinite(numeric)) return numeric;
+      return text;
+    }
+    if (!text || text === "–") return null;
+    return kind === "number" ? Number(text) : text;
   }
 
   updateValues(previousStates) {
     const hass = this._hass;
+    let updated = false;
     for (const [entityId, cell] of this.valueCells) {
       const state = hass.states?.[entityId];
       if (previousStates && state === previousStates[entityId]) continue;
+      updated = true;
       const value = state ? hass.formatEntityState?.(state) ?? state.state : "–";
       if (cell.textContent !== value) cell.textContent = value;
     }
+    return updated;
   }
 
   async openEditor(action, point) {

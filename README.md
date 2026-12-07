@@ -54,6 +54,8 @@ Add a name for each raw value. For example, use `0` for **Off** and `0xD4` for *
 
 The card lists data points by device and shows the current value, unit ID, register address and type, entity type, data type, and configured unit. The current value updates as the entity changes in Home Assistant and uses its display units. Home Assistant administrators can add, edit, and delete data points directly from the card.
 
+Click a data column heading to sort the table. Click it again to reverse the order. The current value column updates its order as readings change and keeps missing readings at the bottom.
+
 1. Restart Home Assistant after installing or updating Modbus Flex.
 2. Go to **Settings → Dashboards → three-dot menu → Resources** and add `/modbus_flex/modbus-flex-card.js` as a **JavaScript module**. If Resources is hidden, enable **Advanced Mode** in your profile. For YAML-managed resources, use the same URL with `type: module`.
 3. Reload the dashboard in your browser. Open the dashboard editor and add a **Manual** card with this configuration.
