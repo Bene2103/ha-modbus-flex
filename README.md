@@ -13,6 +13,7 @@ Modbus Flex is a custom Home Assistant integration for connecting Modbus TCP dev
 - Set a Modbus unit ID per data point to read and write registers across multiple unit IDs over one TCP connection.
 - Create sensor entities for holding and input registers. Supported data types are `uint16`, `int16`, `uint32`, `int32`, and `float32`.
 - Create writable number entities for holding registers with a minimum, maximum, and step size.
+- Create select entities that map raw holding-register values to named options.
 - Set the byte and word order to `big`, `little`, `word_swap`, or `little_word_swap`. Modbus Flex applies `raw_value * scale + offset` when reading and reverses the calculation when writing.
 
 ## Installation
@@ -44,9 +45,11 @@ When upgrading from a version that used one unit ID per connection, existing dat
 
 Sensors and writable numbers support an optional device class and icon. Search for an icon in the picker when adding or editing a data point. Sensors can also have a state class. For example, a temperature sensor can use the **Temperature** device class, the unit `°C`, the **Measurement** state class, and the `mdi:thermometer` icon.
 
+For a register that uses fixed modes, choose the **Select** entity type and add a name for each raw value. For example, use `0` for **Off** and `0xD4` for **Auto** if your device's register list defines those values. Select entities require a holding register, an integer data type, scale `1`, offset `0`, and an empty unit. A read value without a matching option appears as unknown in Home Assistant. The structured option editor in the integration requires Home Assistant 2025.7 or later. Earlier versions accept one `value = name` pair per line.
+
 ### Manage data points from the dashboard
 
-The card lists data points by device and shows the unit ID, register address and type, entity type, data type, and unit. Home Assistant administrators can add, edit, and delete data points directly from the card.
+The card lists data points by device and shows the current value, unit ID, register address and type, entity type, data type, and configured unit. The current value updates as the entity changes in Home Assistant and uses its display units. Home Assistant administrators can add, edit, and delete data points directly from the card.
 
 1. Restart Home Assistant after installing or updating Modbus Flex.
 2. Go to **Settings → Dashboards → three-dot menu → Resources** and add `/modbus_flex/modbus-flex-card.js` as a **JavaScript module**. If Resources is hidden, enable **Advanced Mode** in your profile. For YAML-managed resources, use the same URL with `type: module`.

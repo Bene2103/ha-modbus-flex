@@ -5,7 +5,9 @@ from typing import Any
 
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 import voluptuous as vol
 
 from .const import (
@@ -17,6 +19,7 @@ from .const import (
     REG_HOLDING,
     TYPE_UINT16,
 )
+from .coordinator import datapoint_unique_id
 
 
 async def async_setup_dashboard(hass: HomeAssistant) -> None:
@@ -42,6 +45,7 @@ def _async_list_datapoints(
     msg: dict[str, Any],
 ) -> None:
     """Return the Modbus Flex entries and the fields shown in the card."""
+    registry = er.async_get(hass)
     connection.send_result(
         msg["id"],
         [
@@ -49,21 +53,34 @@ def _async_list_datapoints(
                 "id": entry.entry_id,
                 "title": entry.title,
                 "datapoints": [
-                    {
-                        "id": datapoint["id"],
-                        "name": datapoint["name"],
-                        "slave_id": datapoint.get(
-                            CONF_SLAVE_ID, entry.data.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)
-                        ),
-                        "address": datapoint["address"],
-                        "register_type": datapoint.get("register_type", REG_HOLDING),
-                        "entity_type": datapoint.get("entity_type", ENTITY_TYPE_SENSOR),
-                        "data_type": datapoint.get("data_type", TYPE_UINT16),
-                        "unit": datapoint.get("unit"),
-                    }
+                    _datapoint_row(registry, entry, datapoint)
                     for datapoint in entry.options.get(CONF_DATAPOINTS, [])
                 ],
             }
             for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
         ],
     )
+
+
+def _datapoint_row(
+    registry: er.EntityRegistry, entry: ConfigEntry, datapoint: dict[str, Any]
+) -> dict[str, Any]:
+    """Return the table fields and the registered entity ID, if available."""
+    entity_type = datapoint.get("entity_type", ENTITY_TYPE_SENSOR)
+    return {
+        "id": datapoint["id"],
+        "name": datapoint["name"],
+        "slave_id": datapoint.get(
+            CONF_SLAVE_ID, entry.data.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)
+        ),
+        "address": datapoint["address"],
+        "register_type": datapoint.get("register_type", REG_HOLDING),
+        "entity_type": entity_type,
+        "entity_id": registry.async_get_entity_id(
+            entity_type,
+            DOMAIN,
+            datapoint_unique_id(entry.entry_id, datapoint["id"], entity_type),
+        ),
+        "data_type": datapoint.get("data_type", TYPE_UINT16),
+        "unit": datapoint.get("unit"),
+    }

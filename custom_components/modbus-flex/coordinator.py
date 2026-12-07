@@ -18,6 +18,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SLAVE_ID,
     DEFAULT_SCAN_INTERVAL,
+    ENTITY_TYPE_SENSOR,
     ORDER_BIG,
     ORDER_LITTLE,
     ORDER_LITTLE_WORD_SWAP,
@@ -33,6 +34,12 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 ILLEGAL_DATA_ADDRESS = 0x02
+
+
+def datapoint_unique_id(entry_id: str, datapoint_id: str, entity_type: str) -> str:
+    """Return the stable Home Assistant unique ID for a datapoint entity."""
+    suffix = "" if entity_type == ENTITY_TYPE_SENSOR else f"_{entity_type}"
+    return f"{entry_id}_{datapoint_id}{suffix}"
 
 
 def _register_count(data_type: str) -> int:
@@ -87,7 +94,7 @@ def _decode_registers(
     return int(value)
 
 
-def _encode_registers(
+def encode_registers(
     raw_value: float | int, data_type: str, byte_order: str = ORDER_BIG
 ) -> list[int]:
     """Encode a raw numeric value into 16-bit Modbus register words."""
@@ -257,7 +264,7 @@ class ModbusFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raw_target = round(raw_target)
 
         try:
-            words = _encode_registers(raw_target, data_type, byte_order)
+            words = encode_registers(raw_target, data_type, byte_order)
             await self._ensure_connected()
 
             if len(words) == 1:

@@ -14,7 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import ModbusFlexConfigEntry
 from .const import DOMAIN, ENTITY_TYPE_NUMBER, REG_HOLDING
-from .coordinator import ModbusFlexCoordinator
+from .coordinator import ModbusFlexCoordinator, datapoint_unique_id
 
 
 async def async_setup_entry(
@@ -47,7 +47,9 @@ class ModbusFlexNumber(CoordinatorEntity[ModbusFlexCoordinator], NumberEntity):
         self._datapoint = datapoint
         self._dp_id: str = datapoint["id"]
         self._attr_name: str = datapoint["name"]
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_{self._dp_id}_number"
+        self._attr_unique_id = datapoint_unique_id(
+            coordinator.entry.entry_id, self._dp_id, ENTITY_TYPE_NUMBER
+        )
         self._attr_native_unit_of_measurement = datapoint.get("unit")
         if device_class := datapoint.get("device_class"):
             self._attr_device_class = NumberDeviceClass(device_class)

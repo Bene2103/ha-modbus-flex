@@ -24,7 +24,15 @@
       "state_class_sensor_only": "Zustandsklassen sind nur für Sensoren verfügbar.",
       "state_class_device_class_mismatch": "Diese Zustandsklasse passt nicht zur Geräteklasse.",
       "angle_requires_degrees": "Winkelmesswerte benötigen die Einheit °.",
-      "invalid_icon": "Gib ein Icon im Format Präfix:Name ein, zum Beispiel mdi:thermometer."
+      "invalid_icon": "Gib ein Icon im Format Präfix:Name ein, zum Beispiel mdi:thermometer.",
+      "select_requires_holding": "Auswahllisten benötigen ein Holding-Register.",
+      "select_requires_raw_values": "Auswahllisten verwenden Rohwerte. Setze den Skalierungsfaktor auf 1 und den Offset auf 0.",
+      "select_requires_integer": "Wähle für eine Auswahlliste einen Ganzzahl-Datentyp.",
+      "select_no_unit": "Lass die Einheit für eine Auswahlliste leer.",
+      "select_options_required": "Füge mindestens eine benannte Option hinzu.",
+      "invalid_select_option": "Jede Option braucht einen ganzzahligen Registerwert und einen Namen.",
+      "select_value_out_of_range": "Ein Wert liegt außerhalb des Bereichs des gewählten Datentyps.",
+      "duplicate_select_option": "Optionswerte und Namen müssen eindeutig sein."
     },
     "step": {
       "init": {
@@ -43,7 +51,7 @@
           "slave_id": "Modbus Unit-ID",
           "address": "Registeradresse",
           "register_type": "Registertyp",
-          "entity_type": "Entitätstyp (Sensor oder Zahl)",
+          "entity_type": "Entitätstyp (Sensor, Zahl oder Auswahlliste)",
           "device_class": "Geräteklasse",
           "state_class": "Zustandsklasse (nur Sensoren)",
           "icon": "Icon",
@@ -54,7 +62,11 @@
           "unit": "Einheit",
           "min_value": "Minimalwert",
           "max_value": "Maximalwert",
-          "step": "Schrittweite"
+          "step": "Schrittweite",
+          "select_options": "Benannte Optionen"
+        },
+        "data_description": {
+          "select_options": "Füge für eine Auswahlliste jeden Registerwert mit seinem Namen hinzu, zum Beispiel 0 = Aus oder 0xD4 = Automatik."
         }
       },
       "edit_datapoint": {
@@ -70,7 +82,7 @@
           "slave_id": "Modbus Unit-ID",
           "address": "Registeradresse",
           "register_type": "Registertyp",
-          "entity_type": "Entitätstyp (Sensor oder Zahl)",
+          "entity_type": "Entitätstyp (Sensor, Zahl oder Auswahlliste)",
           "device_class": "Geräteklasse",
           "state_class": "Zustandsklasse (nur Sensoren)",
           "icon": "Icon",
@@ -81,7 +93,11 @@
           "unit": "Einheit",
           "min_value": "Minimalwert",
           "max_value": "Maximalwert",
-          "step": "Schrittweite"
+          "step": "Schrittweite",
+          "select_options": "Benannte Optionen"
+        },
+        "data_description": {
+          "select_options": "Füge für eine Auswahlliste jeden Registerwert mit seinem Namen hinzu, zum Beispiel 0 = Aus oder 0xD4 = Automatik."
         }
       },
       "remove_datapoint": {
@@ -111,7 +127,8 @@
     "entity_type": {
       "options": {
         "sensor": "Sensor",
-        "number": "Zahl"
+        "number": "Zahl",
+        "select": "Auswahlliste"
       }
     },
     "byte_order": {
@@ -192,6 +209,18 @@
         "measurement_angle": "Winkelmesswert",
         "total": "Gesamtwert",
         "total_increasing": "Fortlaufender Zähler"
+      }
+    },
+    "select_options": {
+      "fields": {
+        "value": {
+          "name": "Registerwert",
+          "description": "Eine ganze Zahl in Dezimal- oder Hexadezimalschreibweise."
+        },
+        "label": {
+          "name": "Optionsname",
+          "description": "Der Name, der in Home Assistant angezeigt wird."
+        }
       }
     }
   }

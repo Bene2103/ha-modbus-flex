@@ -11,8 +11,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import ModbusFlexConfigEntry
-from .const import DOMAIN, ENTITY_TYPE_NUMBER
-from .coordinator import ModbusFlexCoordinator
+from .const import DOMAIN, ENTITY_TYPE_NUMBER, ENTITY_TYPE_SELECT, ENTITY_TYPE_SENSOR
+from .coordinator import ModbusFlexCoordinator, datapoint_unique_id
 
 
 async def async_setup_entry(
@@ -25,7 +25,7 @@ async def async_setup_entry(
     entities = [
         ModbusFlexSensor(coordinator, dp)
         for dp in coordinator.datapoints
-        if dp.get("entity_type") != ENTITY_TYPE_NUMBER
+        if dp.get("entity_type") not in (ENTITY_TYPE_NUMBER, ENTITY_TYPE_SELECT)
     ]
     async_add_entities(entities)
 
@@ -42,7 +42,9 @@ class ModbusFlexSensor(CoordinatorEntity[ModbusFlexCoordinator], SensorEntity):
         super().__init__(coordinator)
         self._dp_id: str = datapoint["id"]
         self._attr_name: str = datapoint["name"]
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_{self._dp_id}"
+        self._attr_unique_id = datapoint_unique_id(
+            coordinator.entry.entry_id, self._dp_id, ENTITY_TYPE_SENSOR
+        )
         self._attr_native_unit_of_measurement = datapoint.get("unit")
         if device_class := datapoint.get("device_class"):
             self._attr_device_class = SensorDeviceClass(device_class)

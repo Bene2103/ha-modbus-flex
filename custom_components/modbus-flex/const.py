@@ -3,7 +3,7 @@
 from homeassistant.const import Platform
 
 DOMAIN = "modbus_flex"
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT]
 
 CONF_SLAVE_ID = "slave_id"
 CONF_SCAN_INTERVAL = "scan_interval"
@@ -18,7 +18,9 @@ REG_INPUT = "input"
 
 ENTITY_TYPE_SENSOR = "sensor"
 ENTITY_TYPE_NUMBER = "number"
-SUPPORTED_ENTITY_TYPES = [ENTITY_TYPE_SENSOR, ENTITY_TYPE_NUMBER]
+ENTITY_TYPE_SELECT = "select"
+SUPPORTED_ENTITY_TYPES = [ENTITY_TYPE_SENSOR, ENTITY_TYPE_NUMBER, ENTITY_TYPE_SELECT]
+CONF_SELECT_OPTIONS = "select_options"
 
 TYPE_UINT16 = "uint16"
 TYPE_INT16 = "int16"

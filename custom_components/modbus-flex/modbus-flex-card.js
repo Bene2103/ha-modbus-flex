@@ -4,6 +4,7 @@ const fieldLabels = {
   register_type: "Register type", entity_type: "Entity type", data_type: "Data type",
   device_class: "Device class", state_class: "State class (sensors only)",
   icon: "Icon",
+  select_options: "Named options",
   byte_order: "Byte and word order", scale: "Scale factor", offset: "Offset",
   unit: "Unit", min_value: "Minimum value", max_value: "Maximum value", step: "Step size",
 };
@@ -16,6 +17,14 @@ const errors = {
   state_class_device_class_mismatch: "This state class is incompatible with the device class.",
   angle_requires_degrees: "Angle measurements require the unit °.",
   invalid_icon: "Enter an icon in prefix:name format, for example mdi:thermometer.",
+  select_requires_holding: "Select entities require a holding register.",
+  select_requires_raw_values: "Select entities use raw values. Set the scale to 1 and the offset to 0.",
+  select_requires_integer: "Choose an integer data type for a select entity.",
+  select_no_unit: "Leave the unit empty for a select entity.",
+  select_options_required: "Add at least one named option.",
+  invalid_select_option: "Each option needs a whole register value and a name.",
+  select_value_out_of_range: "A value is outside the range of the selected data type.",
+  duplicate_select_option: "Option values and names must be unique.",
   no_datapoints: "The data point is no longer available. Refresh the table.",
 };
 const germanText = {
@@ -24,6 +33,7 @@ const germanText = {
   Add: "Hinzufügen",
   Refresh: "Aktualisieren",
   Name: "Name",
+  "Current value": "Aktueller Wert",
   "Unit ID": "Unit-ID",
   Address: "Adresse",
   Register: "Register",
@@ -49,6 +59,11 @@ const germanText = {
   "Could not open the form.": "Das Formular konnte nicht geöffnet werden.",
   "Could not save the change.": "Die Änderung konnte nicht gespeichert werden.",
   "Check the form values.": "Überprüfe die Eingaben.",
+  "Add option": "Option hinzufügen",
+  "Register value": "Registerwert",
+  "Option name": "Optionsname",
+  "Remove option": "Option entfernen",
+  "Enter decimal or hexadecimal register values, such as 0 or 0xD4.": "Gib dezimale oder hexadezimale Registerwerte ein, etwa 0 oder 0xD4.",
 };
 const suggestedIcons = [
   "mdi:thermometer", "mdi:water", "mdi:fire", "mdi:heat-pump",
@@ -77,6 +92,7 @@ class ModbusFlexCard extends HTMLElement {
   constructor() {
     super();
     this.entries = [];
+    this.valueCells = new Map();
     this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `
       <style>
@@ -90,14 +106,15 @@ class ModbusFlexCard extends HTMLElement {
         th, td { padding: 9px 10px; text-align: start; border-bottom: 1px solid var(--divider-color); }
         th { white-space: nowrap; color: var(--secondary-text-color); }
         td:last-child { white-space: nowrap; }
-        button, select, input {
+        td.current-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        button, select, input, textarea {
           box-sizing: border-box; font: inherit; color: inherit;
           background: var(--card-background-color, Canvas);
           border: 1px solid var(--divider-color, GrayText);
           border-radius: 6px; padding: 7px 10px;
         }
         button { cursor: pointer; min-height: 36px; }
-        button:focus-visible, select:focus-visible, input:focus-visible {
+        button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
           outline: 2px solid var(--primary-color); outline-offset: 2px;
         }
         button:disabled { opacity: .5; cursor: default; }
@@ -111,8 +128,13 @@ class ModbusFlexCard extends HTMLElement {
         }
         dialog::backdrop { background: rgb(0 0 0 / 55%); }
         .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-        .fields label, .fields input, .fields select { display: block; width: 100%; }
-        .fields input, .fields select { margin-top: 4px; }
+        .fields label, .fields input, .fields select, .fields textarea { display: block; width: 100%; }
+        .fields input, .fields select, .fields textarea { margin-top: 4px; }
+        .select-options { grid-column: 1 / -1; min-inline-size: 0; }
+        fieldset.select-options { border: 1px solid var(--divider-color); border-radius: 6px; }
+        .select-options p { margin: 0 0 8px; }
+        .option-item { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 8px; }
+        .option-item label { flex: 1 1 120px; }
         footer { justify-content: flex-end; margin-top: 16px; }
       </style>
       <ha-card>
@@ -127,7 +149,8 @@ class ModbusFlexCard extends HTMLElement {
           <div class="table" hidden>
             <table aria-label="Modbus data points">
               <thead><tr>
-                <th scope="col" data-translate>Name</th><th scope="col" data-translate>Unit ID</th>
+                <th scope="col" data-translate>Name</th><th scope="col" data-translate>Current value</th>
+                <th scope="col" data-translate>Unit ID</th>
                 <th scope="col" data-translate>Address</th><th scope="col" data-translate>Register</th>
                 <th scope="col" data-translate>Entity</th><th scope="col" data-translate>Data type</th>
                 <th scope="col" data-translate>Unit</th><th scope="col" data-translate>Actions</th>
@@ -182,11 +205,13 @@ class ModbusFlexCard extends HTMLElement {
   }
 
   set hass(hass) {
-    const connectionChanged = this._hass?.connection !== hass.connection;
-    const adminChanged = this._hass?.user?.is_admin !== hass.user?.is_admin;
+    const previousHass = this._hass;
+    const connectionChanged = previousHass?.connection !== hass.connection;
+    const adminChanged = previousHass?.user?.is_admin !== hass.user?.is_admin;
     const language = (hass.language || hass.locale?.language || "en").toLowerCase().split("-")[0];
     const languageChanged = this.language !== language;
     this._hass = hass;
+    if (connectionChanged || adminChanged) this.stopWatchingEntityRegistry();
     if (languageChanged) {
       this.language = language;
       this.optionsLocalize = undefined;
@@ -195,6 +220,9 @@ class ModbusFlexCard extends HTMLElement {
     }
     if (connectionChanged || adminChanged || languageChanged) this.initialized = false;
     this.initialize();
+    const previousStates = !connectionChanged && !languageChanged && previousHass?.locale === hass.locale
+      ? previousHass?.states : undefined;
+    this.updateValues(previousStates);
   }
 
   connectedCallback() {
@@ -203,6 +231,7 @@ class ModbusFlexCard extends HTMLElement {
 
   disconnectedCallback() {
     this.initialized = false;
+    this.stopWatchingEntityRegistry();
     if (!this.pending) this.closeEditor();
   }
 
@@ -211,12 +240,33 @@ class ModbusFlexCard extends HTMLElement {
     this.initialized = true;
     if (this._hass.user.is_admin) {
       this.translations = this.loadTranslations();
+      this.watchEntityRegistry();
       this.loadEntries();
     } else {
       this.entries = [];
       this.renderTable();
       this.status(this.text("Administrator access is required to manage data points."));
     }
+  }
+
+  watchEntityRegistry() {
+    const connection = this._hass.connection;
+    if (this.registrySubscription || !connection?.subscribeEvents) return;
+    const subscription = connection.subscribeEvents(({ data }) => {
+      if (this.registrySubscription !== subscription) return;
+      const needsRefresh = this.entries.some((entry) => entry.datapoints.some((point) =>
+        (data.action === "create" && !point.entity_id) ||
+        (data.action === "remove" && point.entity_id === data.entity_id) ||
+        (data.old_entity_id && point.entity_id === data.old_entity_id)
+      ));
+      if (needsRefresh) this.loadEntries();
+    }, "entity_registry_updated").catch(() => undefined);
+    this.registrySubscription = subscription;
+  }
+
+  stopWatchingEntityRegistry() {
+    this.registrySubscription?.then((unsubscribe) => unsubscribe?.()).catch(() => {});
+    this.registrySubscription = undefined;
   }
 
   text(message, name) {
@@ -308,13 +358,19 @@ class ModbusFlexCard extends HTMLElement {
     this.$(".table").hidden = !entry?.datapoints.length;
     const rows = this.$("tbody");
     rows.replaceChildren();
+    this.valueCells.clear();
     this.status(!entry ? this.text("No Modbus Flex devices are configured.") :
       entry.datapoints.length ? "" : this.text("This device has no data points."));
 
     for (const point of entry?.datapoints ?? []) {
       const row = rows.insertRow();
+      row.insertCell().textContent = point.name;
+      const valueCell = row.insertCell();
+      valueCell.className = "current-value";
+      valueCell.textContent = "–";
+      if (point.entity_id) this.valueCells.set(point.entity_id, valueCell);
       for (const value of [
-        point.name, point.slave_id, point.address, this.optionLabel("register_type", point.register_type),
+        point.slave_id, point.address, this.optionLabel("register_type", point.register_type),
         this.optionLabel("entity_type", point.entity_type), point.data_type, point.unit,
       ]) {
         row.insertCell().textContent = value ?? "–";
@@ -327,6 +383,17 @@ class ModbusFlexCard extends HTMLElement {
       remove.setAttribute("aria-label", this.text("Delete {name}", point.name));
       actions.append(edit, remove);
       row.insertCell().append(actions);
+    }
+    this.updateValues();
+  }
+
+  updateValues(previousStates) {
+    const hass = this._hass;
+    for (const [entityId, cell] of this.valueCells) {
+      const state = hass.states?.[entityId];
+      if (previousStates && state === previousStates[entityId]) continue;
+      const value = state ? hass.formatEntityState?.(state) ?? state.state : "–";
+      if (cell.textContent !== value) cell.textContent = value;
     }
   }
 
@@ -385,10 +452,22 @@ class ModbusFlexCard extends HTMLElement {
         fields.append(this.renderIconField(field));
         continue;
       }
+      if (field.name === "select_options" && field.selector?.object) {
+        fields.append(this.renderSelectOptions(field.default ?? []));
+        continue;
+      }
       const label = document.createElement("label");
       label.textContent = this.fieldLabel(field.name);
       const selector = field.selector?.select;
-      const control = document.createElement(selector || field.type === "select" ? "select" : "input");
+      const control = document.createElement(
+        selector || field.type === "select" ? "select" :
+          field.selector?.text?.multiline ? "textarea" : "input"
+      );
+      if (field.name === "select_options") {
+        label.classList.add("select-options");
+        control.placeholder = "0 = Off\n1 = Auto";
+        control.rows = 3;
+      }
       control.name = field.name;
       if (selector) {
         for (const entry of selector.options) {
@@ -409,9 +488,47 @@ class ModbusFlexCard extends HTMLElement {
       label.append(control);
       fields.append(label);
     }
+    const typeControl = fields.querySelector('[name="entity_type"]');
+    const options = fields.querySelector(".select-options");
+    if (typeControl && options) {
+      const updateVisibility = () => { options.hidden = typeControl.value !== "select"; };
+      typeControl.addEventListener("change", updateVisibility);
+      updateVisibility();
+    }
     this.editorError(Object.values(step.errors ?? {}).map(
       (error) => this.errorLabel(error)
     ).join(" "));
+  }
+
+  renderSelectOptions(defaults) {
+    const container = document.createElement("fieldset");
+    container.className = "select-options";
+    const legend = document.createElement("legend");
+    legend.textContent = this.fieldLabel("select_options");
+    const help = document.createElement("p");
+    help.textContent = this.text("Enter decimal or hexadecimal register values, such as 0 or 0xD4.");
+    const rows = document.createElement("div");
+    const appendOption = (option = {}) => {
+      const row = document.createElement("div");
+      row.className = "option-item";
+      for (const [field, label] of [["value", "Register value"], ["label", "Option name"]]) {
+        const element = document.createElement("label");
+        element.textContent = this.text(label);
+        const input = document.createElement("input");
+        input.dataset.optionField = field;
+        input.value = option[field] ?? "";
+        element.append(input);
+        row.append(element);
+      }
+      row.append(button(this.text("Remove option"), () => row.remove()));
+      rows.append(row);
+      return row;
+    };
+    for (const option of defaults) appendOption(option);
+    container.append(legend, help, rows, button(this.text("Add option"), () => {
+      appendOption().querySelector("input").focus();
+    }));
+    return container;
   }
 
   renderIconField(field) {
@@ -466,6 +583,16 @@ class ModbusFlexCard extends HTMLElement {
       } else {
         const values = {};
         for (const field of this.schema) {
+          if (field.name === "select_options") {
+            if (formData.get("entity_type") !== "select") continue;
+            if (field.selector?.object) {
+              values[field.name] = Array.from(this.shadowRoot.querySelectorAll(".option-item"), (row) => ({
+                value: row.querySelector('[data-option-field="value"]').value,
+                label: row.querySelector('[data-option-field="label"]').value,
+              }));
+              continue;
+            }
+          }
           const value = formData.get(field.name);
           values[field.name] = field.type === "integer" || field.type === "float" ? Number(value) : value;
         }

@@ -17,18 +17,20 @@ from homeassistant.components.sensor.const import (
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers.selector import IconSelector, SelectSelector
+from homeassistant.helpers.selector import IconSelector, ObjectSelector, SelectSelector, TextSelector
 import voluptuous as vol
 
 from .const import (
     CONF_DATAPOINTS,
     CONF_SCAN_INTERVAL,
+    CONF_SELECT_OPTIONS,
     CONF_SLAVE_ID,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SLAVE_ID,
     DOMAIN,
     ENTITY_TYPE_NUMBER,
+    ENTITY_TYPE_SELECT,
     ENTITY_TYPE_SENSOR,
     ORDER_BIG,
     REG_HOLDING,
@@ -36,8 +38,10 @@ from .const import (
     SUPPORTED_BYTE_ORDERS,
     SUPPORTED_DATA_TYPES,
     SUPPORTED_ENTITY_TYPES,
+    TYPE_FLOAT32,
     TYPE_UINT16,
 )
+from .coordinator import encode_registers
 
 
 _SENSOR_CLASSES = {device_class.value for device_class in SensorDeviceClass} - {
@@ -45,6 +49,79 @@ _SENSOR_CLASSES = {device_class.value for device_class in SensorDeviceClass} - {
 }
 _NUMBER_CLASSES = {device_class.value for device_class in NumberDeviceClass}
 _NO_CLASS = "none"
+
+
+try:
+    _SELECT_OPTIONS_SELECTOR = ObjectSelector(
+        {
+            "translation_key": CONF_SELECT_OPTIONS,
+            "multiple": True,
+            "label_field": "label",
+            "description_field": "value",
+            "fields": {
+                "value": {"label": "Register value", "required": True, "selector": {"text": {}}},
+                "label": {"label": "Option name", "required": True, "selector": {"text": {}}},
+            },
+        }
+    )
+except vol.Invalid:
+    # Home Assistant versions before 2025.7 only support plain object selectors.
+    _SELECT_OPTIONS_SELECTOR = TextSelector({"multiline": True})
+
+
+def _option_rows(value: Any) -> list[Any]:
+    """Convert the legacy text editor's lines to structured options."""
+    if isinstance(value, str):
+        return [
+            {"value": raw, "label": label}
+            for line in value.splitlines()
+            if line.strip()
+            for raw, _, label in (line.partition("="),)
+        ]
+    return value if isinstance(value, list) else []
+
+
+def _select_options_default(defaults: dict[str, Any]) -> list[dict[str, str]] | str:
+    """Prepare saved options for the configured editor."""
+    rows = [
+        row for row in _option_rows(defaults.get(CONF_SELECT_OPTIONS))
+        if isinstance(row, dict)
+    ]
+    if isinstance(_SELECT_OPTIONS_SELECTOR, TextSelector):
+        return "\n".join(f"{row.get('value', '')} = {row.get('label', '')}" for row in rows)
+    return [
+        {"value": str(row.get("value", "")), "label": row.get("label", "")}
+        for row in rows
+    ]
+
+
+def _parse_select_options(user_input: dict[str, Any]) -> list[dict[str, Any]]:
+    """Validate labels, unique raw values, and the selected register format."""
+    rows = _option_rows(user_input.get(CONF_SELECT_OPTIONS))
+    if not rows:
+        raise ValueError("select_options_required")
+    options: list[dict[str, Any]] = []
+    labels: set[str] = set()
+    values: set[int] = set()
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("label"), str):
+            raise ValueError("invalid_select_option")
+        label = row["label"].strip()
+        token = str(row.get("value", "")).strip()
+        if not label or not re.fullmatch(r"[+-]?(?:0[xX][0-9a-fA-F]+|[0-9]+)", token):
+            raise ValueError("invalid_select_option")
+        base = 16 if token.lstrip("+-").lower().startswith("0x") else 10
+        try:
+            value = int(token, base)
+            encode_registers(value, user_input["data_type"], user_input["byte_order"])
+        except ValueError as err:
+            raise ValueError("select_value_out_of_range") from err
+        if value in values or label in labels:
+            raise ValueError("duplicate_select_option")
+        values.add(value)
+        labels.add(label)
+        options.append({"value": value, "label": label})
+    return options
 
 
 def _translated_select(key: str, values: list[str]) -> SelectSelector:
@@ -85,6 +162,9 @@ def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schem
                 "entity_type", default=d.get("entity_type", ENTITY_TYPE_SENSOR)
             ): _translated_select("entity_type", SUPPORTED_ENTITY_TYPES),
             vol.Optional(
+                CONF_SELECT_OPTIONS, default=_select_options_default(d)
+            ): _SELECT_OPTIONS_SELECTOR,
+            vol.Optional(
                 "device_class", default=_optional_class(d.get("device_class")) or _NO_CLASS
             ): _translated_select(
                 "device_class", [_NO_CLASS, *sorted(_SENSOR_CLASSES | _NUMBER_CLASSES)]
@@ -114,7 +194,7 @@ def _build_datapoint_schema(defaults: dict[str, Any] | None = None) -> vol.Schem
 
 
 def _extract_datapoint_payload(
-    dp_id: str, user_input: dict[str, Any]
+    dp_id: str, user_input: dict[str, Any], select_options: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """Normalize validated datapoint form input."""
     return {
@@ -124,6 +204,7 @@ def _extract_datapoint_payload(
         "address": int(user_input["address"]),
         "register_type": user_input["register_type"],
         "entity_type": user_input["entity_type"],
+        **({CONF_SELECT_OPTIONS: select_options} if select_options else {}),
         "device_class": _optional_class(user_input.get("device_class")),
         "state_class": _optional_class(user_input.get("state_class")),
         "icon": user_input.get("icon", "").strip() or None,
@@ -214,21 +295,25 @@ class ModbusFlexOptionsFlow(OptionsFlow):
 
     def _validate_datapoint_input(
         self, user_input: dict[str, Any]
-    ) -> dict[str, str]:
+    ) -> tuple[dict[str, str], list[dict[str, Any]]]:
         """Validate logical constraints of a datapoint."""
         errors: dict[str, str] = {}
         is_number = user_input["entity_type"] == ENTITY_TYPE_NUMBER
+        is_select = user_input["entity_type"] == ENTITY_TYPE_SELECT
+        select_options: list[dict[str, Any]] = []
         if is_number and user_input["register_type"] != REG_HOLDING:
             errors["register_type"] = "number_requires_holding"
-        if user_input["min_value"] >= user_input["max_value"]:
+        if not is_select and user_input["min_value"] >= user_input["max_value"]:
             errors["max_value"] = "max_must_exceed_min"
 
         device_class = _optional_class(user_input.get("device_class"))
         state_class = _optional_class(user_input.get("state_class"))
         unit = user_input.get("unit", "").strip() or None
-        if state_class and is_number:
+        if state_class and (is_number or is_select):
             errors["state_class"] = "state_class_sensor_only"
-        if device_class:
+        if device_class and is_select:
+            errors["device_class"] = "device_class_entity_mismatch"
+        elif device_class:
             classes = _NUMBER_CLASSES if is_number else _SENSOR_CLASSES
             class_units = NUMBER_CLASS_UNITS if is_number else SENSOR_CLASS_UNITS
             if device_class not in classes:
@@ -244,13 +329,28 @@ class ModbusFlexOptionsFlow(OptionsFlow):
                 and state_class not in allowed_states
             ):
                 errors["state_class"] = "state_class_device_class_mismatch"
-        if state_class == "measurement_angle" and not is_number and unit != "°":
+        if state_class == "measurement_angle" and not (is_number or is_select) and unit != "°":
             errors["unit"] = "angle_requires_degrees"
 
         icon = user_input.get("icon", "").strip()
         if icon and not re.fullmatch(r"[a-z0-9_-]+:[a-z0-9_-]+", icon):
             errors["icon"] = "invalid_icon"
-        return errors
+        if is_select:
+            if user_input["register_type"] != REG_HOLDING:
+                errors["register_type"] = "select_requires_holding"
+            if user_input["scale"] != 1.0 or user_input["offset"] != 0.0:
+                errors["scale"] = "select_requires_raw_values"
+            if unit is not None:
+                errors["unit"] = "select_no_unit"
+            if user_input["data_type"] == TYPE_FLOAT32:
+                errors["data_type"] = "select_requires_integer"
+            else:
+                try:
+                    select_options = _parse_select_options(user_input)
+                except ValueError as err:
+                    errors[CONF_SELECT_OPTIONS] = str(err)
+
+        return errors, select_options
 
     async def async_step_add_datapoint(
         self, user_input: dict[str, Any] | None = None
@@ -258,11 +358,11 @@ class ModbusFlexOptionsFlow(OptionsFlow):
         """Add a new Modbus datapoint."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = self._validate_datapoint_input(user_input)
+            errors, select_options = self._validate_datapoint_input(user_input)
             if not errors:
                 datapoints = list(self.config_entry.options.get(CONF_DATAPOINTS, []))
                 datapoints.append(
-                    _extract_datapoint_payload(uuid.uuid4().hex[:8], user_input)
+                    _extract_datapoint_payload(uuid.uuid4().hex[:8], user_input, select_options)
                 )
                 return self.async_create_entry(
                     title="",
@@ -311,9 +411,9 @@ class ModbusFlexOptionsFlow(OptionsFlow):
 
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = self._validate_datapoint_input(user_input)
+            errors, select_options = self._validate_datapoint_input(user_input)
             if not errors:
-                updated_dp = _extract_datapoint_payload(existing["id"], user_input)
+                updated_dp = _extract_datapoint_payload(existing["id"], user_input, select_options)
                 updated_list = [
                     updated_dp if dp["id"] == existing["id"] else dp
                     for dp in datapoints
