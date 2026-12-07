@@ -11,7 +11,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import ModbusFlexConfigEntry
-from .const import DOMAIN, ENTITY_TYPE_NUMBER, ENTITY_TYPE_SELECT, ENTITY_TYPE_SENSOR
+from .const import (
+    CONF_SELECT_OPTIONS,
+    DOMAIN,
+    ENTITY_TYPE_NUMBER,
+    ENTITY_TYPE_SELECT,
+    ENTITY_TYPE_SENSOR,
+    ENTITY_TYPE_TEXT_SENSOR,
+)
 from .coordinator import ModbusFlexCoordinator, datapoint_unique_id
 
 
@@ -45,11 +52,19 @@ class ModbusFlexSensor(CoordinatorEntity[ModbusFlexCoordinator], SensorEntity):
         self._attr_unique_id = datapoint_unique_id(
             coordinator.entry.entry_id, self._dp_id, ENTITY_TYPE_SENSOR
         )
-        self._attr_native_unit_of_measurement = datapoint.get("unit")
-        if device_class := datapoint.get("device_class"):
-            self._attr_device_class = SensorDeviceClass(device_class)
-        if state_class := datapoint.get("state_class"):
-            self._attr_state_class = SensorStateClass(state_class)
+        self._labels_by_value: dict[int, str] | None = None
+        if datapoint.get("entity_type") == ENTITY_TYPE_TEXT_SENSOR:
+            self._labels_by_value = {
+                option["value"]: option["label"] for option in datapoint[CONF_SELECT_OPTIONS]
+            }
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = list(self._labels_by_value.values())
+        else:
+            self._attr_native_unit_of_measurement = datapoint.get("unit")
+            if device_class := datapoint.get("device_class"):
+                self._attr_device_class = SensorDeviceClass(device_class)
+            if state_class := datapoint.get("state_class"):
+                self._attr_state_class = SensorStateClass(state_class)
         self._attr_icon = datapoint.get("icon")
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, coordinator.entry.entry_id)},
@@ -66,6 +81,7 @@ class ModbusFlexSensor(CoordinatorEntity[ModbusFlexCoordinator], SensorEntity):
     @property
     def native_value(self) -> Any:
         """Return the sensor state."""
-        if not self.coordinator.data:
-            return None
-        return self.coordinator.data.get(self._dp_id)
+        value = (self.coordinator.data or {}).get(self._dp_id)
+        if self._labels_by_value is not None:
+            return self._labels_by_value.get(value)
+        return value

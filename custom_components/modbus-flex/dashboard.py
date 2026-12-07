@@ -16,6 +16,7 @@ from .const import (
     DEFAULT_SLAVE_ID,
     DOMAIN,
     ENTITY_TYPE_SENSOR,
+    ENTITY_TYPE_TEXT_SENSOR,
     REG_HOLDING,
     TYPE_UINT16,
 )
@@ -67,6 +68,7 @@ def _datapoint_row(
 ) -> dict[str, Any]:
     """Return the table fields and the registered entity ID, if available."""
     entity_type = datapoint.get("entity_type", ENTITY_TYPE_SENSOR)
+    entity_domain = ENTITY_TYPE_SENSOR if entity_type == ENTITY_TYPE_TEXT_SENSOR else entity_type
     return {
         "id": datapoint["id"],
         "name": datapoint["name"],
@@ -77,9 +79,9 @@ def _datapoint_row(
         "register_type": datapoint.get("register_type", REG_HOLDING),
         "entity_type": entity_type,
         "entity_id": registry.async_get_entity_id(
-            entity_type,
+            entity_domain,
             DOMAIN,
-            datapoint_unique_id(entry.entry_id, datapoint["id"], entity_type),
+            datapoint_unique_id(entry.entry_id, datapoint["id"], entity_domain),
         ),
         "data_type": datapoint.get("data_type", TYPE_UINT16),
         "unit": datapoint.get("unit"),

@@ -32,6 +32,7 @@ from .const import (
     ENTITY_TYPE_NUMBER,
     ENTITY_TYPE_SELECT,
     ENTITY_TYPE_SENSOR,
+    ENTITY_TYPE_TEXT_SENSOR,
     ORDER_BIG,
     REG_HOLDING,
     REG_INPUT,
@@ -298,20 +299,24 @@ class ModbusFlexOptionsFlow(OptionsFlow):
     ) -> tuple[dict[str, str], list[dict[str, Any]]]:
         """Validate logical constraints of a datapoint."""
         errors: dict[str, str] = {}
-        is_number = user_input["entity_type"] == ENTITY_TYPE_NUMBER
-        is_select = user_input["entity_type"] == ENTITY_TYPE_SELECT
+        entity_type = user_input["entity_type"]
+        is_number = entity_type == ENTITY_TYPE_NUMBER
+        is_select = entity_type == ENTITY_TYPE_SELECT
+        uses_named_values = entity_type in (ENTITY_TYPE_SELECT, ENTITY_TYPE_TEXT_SENSOR)
         select_options: list[dict[str, Any]] = []
         if is_number and user_input["register_type"] != REG_HOLDING:
             errors["register_type"] = "number_requires_holding"
-        if not is_select and user_input["min_value"] >= user_input["max_value"]:
+        if is_select and user_input["register_type"] != REG_HOLDING:
+            errors["register_type"] = "select_requires_holding"
+        if not uses_named_values and user_input["min_value"] >= user_input["max_value"]:
             errors["max_value"] = "max_must_exceed_min"
 
         device_class = _optional_class(user_input.get("device_class"))
         state_class = _optional_class(user_input.get("state_class"))
         unit = user_input.get("unit", "").strip() or None
-        if state_class and (is_number or is_select):
+        if state_class and entity_type != ENTITY_TYPE_SENSOR:
             errors["state_class"] = "state_class_sensor_only"
-        if device_class and is_select:
+        if device_class and uses_named_values:
             errors["device_class"] = "device_class_entity_mismatch"
         elif device_class:
             classes = _NUMBER_CLASSES if is_number else _SENSOR_CLASSES
@@ -329,21 +334,19 @@ class ModbusFlexOptionsFlow(OptionsFlow):
                 and state_class not in allowed_states
             ):
                 errors["state_class"] = "state_class_device_class_mismatch"
-        if state_class == "measurement_angle" and not (is_number or is_select) and unit != "°":
+        if state_class == "measurement_angle" and entity_type == ENTITY_TYPE_SENSOR and unit != "°":
             errors["unit"] = "angle_requires_degrees"
 
         icon = user_input.get("icon", "").strip()
         if icon and not re.fullmatch(r"[a-z0-9_-]+:[a-z0-9_-]+", icon):
             errors["icon"] = "invalid_icon"
-        if is_select:
-            if user_input["register_type"] != REG_HOLDING:
-                errors["register_type"] = "select_requires_holding"
+        if uses_named_values:
             if user_input["scale"] != 1.0 or user_input["offset"] != 0.0:
-                errors["scale"] = "select_requires_raw_values"
+                errors["scale"] = "named_values_require_raw_values"
             if unit is not None:
-                errors["unit"] = "select_no_unit"
+                errors["unit"] = "named_values_no_unit"
             if user_input["data_type"] == TYPE_FLOAT32:
-                errors["data_type"] = "select_requires_integer"
+                errors["data_type"] = "named_values_require_integer"
             else:
                 try:
                     select_options = _parse_select_options(user_input)

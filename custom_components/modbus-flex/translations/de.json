@@ -26,9 +26,9 @@
       "angle_requires_degrees": "Winkelmesswerte benötigen die Einheit °.",
       "invalid_icon": "Gib ein Icon im Format Präfix:Name ein, zum Beispiel mdi:thermometer.",
       "select_requires_holding": "Auswahllisten benötigen ein Holding-Register.",
-      "select_requires_raw_values": "Auswahllisten verwenden Rohwerte. Setze den Skalierungsfaktor auf 1 und den Offset auf 0.",
-      "select_requires_integer": "Wähle für eine Auswahlliste einen Ganzzahl-Datentyp.",
-      "select_no_unit": "Lass die Einheit für eine Auswahlliste leer.",
+      "named_values_require_raw_values": "Benannte Optionen verwenden Rohwerte. Setze den Skalierungsfaktor auf 1 und den Offset auf 0.",
+      "named_values_require_integer": "Wähle für benannte Optionen einen Ganzzahl-Datentyp.",
+      "named_values_no_unit": "Lass die Einheit bei benannten Optionen leer.",
       "select_options_required": "Füge mindestens eine benannte Option hinzu.",
       "invalid_select_option": "Jede Option braucht einen ganzzahligen Registerwert und einen Namen.",
       "select_value_out_of_range": "Ein Wert liegt außerhalb des Bereichs des gewählten Datentyps.",
@@ -51,7 +51,7 @@
           "slave_id": "Modbus Unit-ID",
           "address": "Registeradresse",
           "register_type": "Registertyp",
-          "entity_type": "Entitätstyp (Sensor, Zahl oder Auswahlliste)",
+          "entity_type": "Entitätstyp",
           "device_class": "Geräteklasse",
           "state_class": "Zustandsklasse (nur Sensoren)",
           "icon": "Icon",
@@ -66,7 +66,7 @@
           "select_options": "Benannte Optionen"
         },
         "data_description": {
-          "select_options": "Füge für eine Auswahlliste jeden Registerwert mit seinem Namen hinzu, zum Beispiel 0 = Aus oder 0xD4 = Automatik."
+          "select_options": "Füge für einen Textsensor oder eine Auswahlliste jeden Registerwert mit seinem Namen hinzu, zum Beispiel 0 = Aus oder 0xD4 = Automatik."
         }
       },
       "edit_datapoint": {
@@ -82,7 +82,7 @@
           "slave_id": "Modbus Unit-ID",
           "address": "Registeradresse",
           "register_type": "Registertyp",
-          "entity_type": "Entitätstyp (Sensor, Zahl oder Auswahlliste)",
+          "entity_type": "Entitätstyp",
           "device_class": "Geräteklasse",
           "state_class": "Zustandsklasse (nur Sensoren)",
           "icon": "Icon",
@@ -97,7 +97,7 @@
           "select_options": "Benannte Optionen"
         },
         "data_description": {
-          "select_options": "Füge für eine Auswahlliste jeden Registerwert mit seinem Namen hinzu, zum Beispiel 0 = Aus oder 0xD4 = Automatik."
+          "select_options": "Füge für einen Textsensor oder eine Auswahlliste jeden Registerwert mit seinem Namen hinzu, zum Beispiel 0 = Aus oder 0xD4 = Automatik."
         }
       },
       "remove_datapoint": {
@@ -128,7 +128,8 @@
       "options": {
         "sensor": "Sensor",
         "number": "Zahl",
-        "select": "Auswahlliste"
+        "select": "Auswahlliste",
+        "text_sensor": "Textsensor"
       }
     },
     "byte_order": {

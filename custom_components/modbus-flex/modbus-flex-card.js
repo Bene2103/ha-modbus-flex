@@ -18,9 +18,9 @@ const errors = {
   angle_requires_degrees: "Angle measurements require the unit °.",
   invalid_icon: "Enter an icon in prefix:name format, for example mdi:thermometer.",
   select_requires_holding: "Select entities require a holding register.",
-  select_requires_raw_values: "Select entities use raw values. Set the scale to 1 and the offset to 0.",
-  select_requires_integer: "Choose an integer data type for a select entity.",
-  select_no_unit: "Leave the unit empty for a select entity.",
+  named_values_require_raw_values: "Named options use raw values. Set the scale to 1 and the offset to 0.",
+  named_values_require_integer: "Choose an integer data type for named options.",
+  named_values_no_unit: "Leave the unit empty when using named options.",
   select_options_required: "Add at least one named option.",
   invalid_select_option: "Each option needs a whole register value and a name.",
   select_value_out_of_range: "A value is outside the range of the selected data type.",
@@ -78,6 +78,10 @@ async function loadIconSelector() {
   helpers.createCardElement({ type: "button" });
   const buttonCard = await customElements.whenDefined("hui-button-card");
   await buttonCard.getConfigElement?.();
+}
+
+function usesNamedValues(entityType) {
+  return entityType === "select" || entityType === "text_sensor";
 }
 
 function button(text, onClick) {
@@ -491,7 +495,7 @@ class ModbusFlexCard extends HTMLElement {
     const typeControl = fields.querySelector('[name="entity_type"]');
     const options = fields.querySelector(".select-options");
     if (typeControl && options) {
-      const updateVisibility = () => { options.hidden = typeControl.value !== "select"; };
+      const updateVisibility = () => { options.hidden = !usesNamedValues(typeControl.value); };
       typeControl.addEventListener("change", updateVisibility);
       updateVisibility();
     }
@@ -584,7 +588,7 @@ class ModbusFlexCard extends HTMLElement {
         const values = {};
         for (const field of this.schema) {
           if (field.name === "select_options") {
-            if (formData.get("entity_type") !== "select") continue;
+            if (!usesNamedValues(formData.get("entity_type"))) continue;
             if (field.selector?.object) {
               values[field.name] = Array.from(this.shadowRoot.querySelectorAll(".option-item"), (row) => ({
                 value: row.querySelector('[data-option-field="value"]').value,

@@ -26,9 +26,9 @@
       "angle_requires_degrees": "Angle measurements require the unit °.",
       "invalid_icon": "Enter an icon in prefix:name format, for example mdi:thermometer.",
       "select_requires_holding": "Select entities require a holding register.",
-      "select_requires_raw_values": "Select entities use raw values. Set the scale to 1 and the offset to 0.",
-      "select_requires_integer": "Choose an integer data type for a select entity.",
-      "select_no_unit": "Leave the unit empty for a select entity.",
+      "named_values_require_raw_values": "Named options use raw values. Set the scale to 1 and the offset to 0.",
+      "named_values_require_integer": "Choose an integer data type for named options.",
+      "named_values_no_unit": "Leave the unit empty when using named options.",
       "select_options_required": "Add at least one named option.",
       "invalid_select_option": "Each option needs a whole register value and a name.",
       "select_value_out_of_range": "A value is outside the range of the selected data type.",
@@ -51,7 +51,7 @@
           "slave_id": "Modbus unit ID",
           "address": "Register address",
           "register_type": "Register type",
-          "entity_type": "Entity type (sensor, number, or select)",
+          "entity_type": "Entity type",
           "device_class": "Device class",
           "state_class": "State class (sensors only)",
           "icon": "Icon",
@@ -66,7 +66,7 @@
           "select_options": "Named options"
         },
         "data_description": {
-          "select_options": "For select entities, add each register value and its name. For example, 0 = Off or 0xD4 = Auto."
+          "select_options": "For a text sensor or select entity, add each register value and its name. For example, 0 = Off or 0xD4 = Auto."
         }
       },
       "edit_datapoint": {
@@ -82,7 +82,7 @@
           "slave_id": "Modbus unit ID",
           "address": "Register address",
           "register_type": "Register type",
-          "entity_type": "Entity type (sensor, number, or select)",
+          "entity_type": "Entity type",
           "device_class": "Device class",
           "state_class": "State class (sensors only)",
           "icon": "Icon",
@@ -97,7 +97,7 @@
           "select_options": "Named options"
         },
         "data_description": {
-          "select_options": "For select entities, add each register value and its name. For example, 0 = Off or 0xD4 = Auto."
+          "select_options": "For a text sensor or select entity, add each register value and its name. For example, 0 = Off or 0xD4 = Auto."
         }
       },
       "remove_datapoint": {
@@ -128,7 +128,8 @@
       "options": {
         "sensor": "Sensor",
         "number": "Number",
-        "select": "Select"
+        "select": "Select",
+        "text_sensor": "Text sensor"
       }
     },
     "byte_order": {

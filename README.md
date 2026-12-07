@@ -14,6 +14,7 @@ Modbus Flex is a custom Home Assistant integration for connecting Modbus TCP dev
 - Create sensor entities for holding and input registers. Supported data types are `uint16`, `int16`, `uint32`, `int32`, and `float32`.
 - Create writable number entities for holding registers with a minimum, maximum, and step size.
 - Create select entities that map raw holding-register values to named options.
+- Display raw holding or input register values as named states in read-only text sensors.
 - Set the byte and word order to `big`, `little`, `word_swap`, or `little_word_swap`. Modbus Flex applies `raw_value * scale + offset` when reading and reverses the calculation when writing.
 
 ## Installation
@@ -45,7 +46,9 @@ When upgrading from a version that used one unit ID per connection, existing dat
 
 Sensors and writable numbers support an optional device class and icon. Search for an icon in the picker when adding or editing a data point. Sensors can also have a state class. For example, a temperature sensor can use the **Temperature** device class, the unit `°C`, the **Measurement** state class, and the `mdi:thermometer` icon.
 
-For a register that uses fixed modes, choose the **Select** entity type and add a name for each raw value. For example, use `0` for **Off** and `0xD4` for **Auto** if your device's register list defines those values. Select entities require a holding register, an integer data type, scale `1`, offset `0`, and an empty unit. A read value without a matching option appears as unknown in Home Assistant. The structured option editor in the integration requires Home Assistant 2025.7 or later. Earlier versions accept one `value = name` pair per line.
+For a register that uses fixed modes, choose **Text sensor** to display the active mode or **Select** to let users change it. Text sensors support holding and input registers. Select entities require a holding register.
+
+Add a name for each raw value. For example, use `0` for **Off** and `0xD4` for **Auto** if your device's register list defines those values. Both entity types require an integer data type, scale `1`, offset `0`, and an empty unit. A value without a matching option appears as unknown in Home Assistant. The structured option editor in the integration requires Home Assistant 2025.7 or later. Earlier versions accept one `value = name` pair per line.
 
 ### Manage data points from the dashboard
 
