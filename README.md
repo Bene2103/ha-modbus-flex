@@ -73,4 +73,8 @@ If Home Assistant reports **Custom element doesn't exist**, open `/modbus_flex/m
 
 ## License
 
-This project is released under the [MIT License](LICENSE.md).
+Copyright (c) 2026.
+
+Modbus Flex is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Commercial use requires separate permission from the copyright holder. This license covers the integration's own code and documentation. Third-party materials are subject to their own terms.
+
+Earlier versions distributed under the MIT License remain available under those terms.
